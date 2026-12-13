@@ -21,7 +21,7 @@ class FoundationThemeAndManifestTest {
         assertEquals(Color(0xFF000000), AlarmatikaDarkColorScheme.background)
         assertEquals(Color(0xFF000000), AlarmatikaDarkColorScheme.surface)
         assertEquals(Color(0xFFFFB74D), AlarmatikaDarkColorScheme.primary)
-        assertEquals(Color(0xFF12151C), AlarmatikaDarkColorScheme.surfaceContainer)
+        assertEquals(Color(0xFF151310), AlarmatikaDarkColorScheme.surfaceContainer)
     }
 
     @Test
@@ -30,6 +30,8 @@ class FoundationThemeAndManifestTest {
         assertEquals("tnum", AlarmatikaTextStyles.mathExpression.fontFeatureSettings)
         assertEquals("tnum", AlarmatikaTextStyles.answerDisplay.fontFeatureSettings)
         assertEquals("tnum", AlarmatikaTextStyles.keypadDigit.fontFeatureSettings)
+        assertEquals("tnum", AlarmatikaTextStyles.statMetric.fontFeatureSettings)
+        assertEquals("tnum", AlarmatikaTextStyles.historyTime.fontFeatureSettings)
         assertEquals("tnum", AlarmatikaTypography.displayLarge.fontFeatureSettings)
         assertEquals("tnum", AlarmatikaTypography.displayMedium.fontFeatureSettings)
         assertEquals("tnum", AlarmatikaTypography.displaySmall.fontFeatureSettings)

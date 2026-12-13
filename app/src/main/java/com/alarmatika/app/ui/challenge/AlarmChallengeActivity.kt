@@ -210,7 +210,7 @@ private fun AlarmChallengeContent(
                 )
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "SOAL ${(uiState.solvedCount + 1).coerceAtMost(uiState.totalQuestions)}/${uiState.totalQuestions}",
+                        text = "Soal ${(uiState.solvedCount + 1).coerceAtMost(uiState.totalQuestions)} dari ${uiState.totalQuestions}",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )

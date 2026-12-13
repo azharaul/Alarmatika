@@ -86,7 +86,7 @@ class TestChallengeEngine(
                 _state = _state.copy(
                     solvedCount = nextSolved,
                     currentInput = "",
-                    feedbackMessage = "Semua soal selesai!",
+                    feedbackMessage = "Semua soal selesai.",
                     feedbackIsError = false,
                     feedbackTick = _state.feedbackTick + 1,
                     isCompleted = true
@@ -98,7 +98,7 @@ class TestChallengeEngine(
                     solvedCount = nextSolved,
                     currentQuestion = nextQuestion,
                     currentInput = "",
-                    feedbackMessage = "Benar! Lanjut soal berikutnya.",
+                    feedbackMessage = "Benar. Lanjut soal berikutnya.",
                     feedbackIsError = false,
                     feedbackTick = _state.feedbackTick + 1
                 )
@@ -110,7 +110,7 @@ class TestChallengeEngine(
                 wrongAttempts = _state.wrongAttempts + 1,
                 currentQuestion = replacement,
                 currentInput = "",
-                feedbackMessage = "Salah — soal langsung diganti baru!",
+                feedbackMessage = "Salah. Soal langsung diganti baru.",
                 feedbackIsError = true,
                 feedbackTick = _state.feedbackTick + 1
             )

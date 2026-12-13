@@ -333,7 +333,7 @@ fun AlarmEditorScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Default 3 soal (1–10)",
+                                text = "Default 3 soal, rentang 1 sampai 10",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -575,9 +575,8 @@ private fun EditorSectionCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Column(
             modifier = Modifier

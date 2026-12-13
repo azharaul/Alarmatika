@@ -324,21 +324,11 @@ private fun PermissionStatusCard(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f)
                 )
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (item.isGranted) {
-                        extendedColors.success.copy(alpha = 0.16f)
-                    } else {
-                        extendedColors.warning.copy(alpha = 0.16f)
-                    }
-                ) {
-                    Text(
-                        text = if (item.isGranted) "Aktif" else "Belum Aktif",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (item.isGranted) extendedColors.success else extendedColors.warning,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                Text(
+                    text = if (item.isGranted) "Aktif" else "Belum aktif",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (item.isGranted) extendedColors.success else extendedColors.warning
+                )
             }
 
             Text(

@@ -18,6 +18,7 @@ import javax.inject.Inject
 data class AlarmListUiState(
     val alarms: List<Alarm> = emptyList(),
     val nextAlarmCountdown: String? = null,
+    val nextAlarmTime: String? = null,
     val nextAlarmLabel: String? = null,
     val isLoading: Boolean = true
 )
@@ -48,10 +49,10 @@ class AlarmListViewModel @Inject constructor(
             nextAlarmCountdown = nextPair?.let { (_, triggerMs) ->
                 nextTriggerCalculator.formatCountdown(triggerMs, nowMs)
             },
-            nextAlarmLabel = nextPair?.first?.let { alarm ->
-                val hhmm = String.format("%02d:%02d", alarm.hour, alarm.minute)
-                if (alarm.label.isNotBlank()) "$hhmm • ${alarm.label}" else hhmm
+            nextAlarmTime = nextPair?.first?.let { alarm ->
+                String.format("%02d:%02d", alarm.hour, alarm.minute)
             },
+            nextAlarmLabel = nextPair?.first?.label?.takeIf { it.isNotBlank() },
             isLoading = false
         )
     }.stateIn(

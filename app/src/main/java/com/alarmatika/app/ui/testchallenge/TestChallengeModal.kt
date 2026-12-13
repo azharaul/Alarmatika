@@ -104,17 +104,17 @@ fun TestChallengeModal(
                         ) {
                             Column {
                                 Text(
-                                    text = "MODE TES SOAL (TANPA AUDIO)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "Level ${difficultyLabel(difficulty)} • Soal ${
-                                        (uiState.solvedCount + if (uiState.isCompleted) 0 else 1)
-                                            .coerceAtMost(uiState.totalQuestions)
-                                    }/${uiState.totalQuestions}",
+                                    text = "Tes soal tanpa audio",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = "Level ${difficultyLabel(difficulty)}, soal ${
+                                        (uiState.solvedCount + if (uiState.isCompleted) 0 else 1)
+                                            .coerceAtMost(uiState.totalQuestions)
+                                    } dari ${uiState.totalQuestions}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             IconButton(onClick = onDismiss) {
@@ -149,7 +149,7 @@ fun TestChallengeModal(
                                 modifier = Modifier.height(64.dp)
                             )
                             Text(
-                                text = "Latihan Selesai!",
+                                text = "Latihan selesai",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
@@ -250,7 +250,7 @@ fun difficultyLabel(level: DifficultyLevel): String = when (level) {
 }
 
 fun difficultyDescription(level: DifficultyLevel): String = when (level) {
-    DifficultyLevel.MUDAH -> "Angka 1–15 (+, −)"
-    DifficultyLevel.SEDANG -> "2 digit (+, −) & ×, ÷ hingga 12×12"
-    DifficultyLevel.SULIT -> "Campuran 2 langkah & 2 digit ×/÷"
+    DifficultyLevel.MUDAH -> "Angka 1 sampai 15 (+, −)"
+    DifficultyLevel.SEDANG -> "2 digit (+, −) dan ×, ÷ hingga 12×12"
+    DifficultyLevel.SULIT -> "Campuran 2 langkah dan 2 digit × atau ÷"
 }
