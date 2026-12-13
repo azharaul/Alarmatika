@@ -1,0 +1,30 @@
+package com.alarmatika.app.di
+
+import android.content.Context
+import androidx.room.Room
+import com.alarmatika.app.data.local.AlarmatikaDatabase
+import com.alarmatika.app.data.local.dao.AlarmDao
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideAlarmatikaDatabase(
+        @ApplicationContext context: Context
+    ): AlarmatikaDatabase = Room.databaseBuilder(
+        context,
+        AlarmatikaDatabase::class.java,
+        AlarmatikaDatabase.DATABASE_NAME
+    ).build()
+
+    @Provides
+    fun provideAlarmDao(database: AlarmatikaDatabase): AlarmDao = database.alarmDao()
+}

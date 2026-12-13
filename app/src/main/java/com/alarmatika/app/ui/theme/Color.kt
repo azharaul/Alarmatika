@@ -1,0 +1,32 @@
+package com.alarmatika.app.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Dark AMOLED (Default)
+val AmoledBlack = Color(0xFF000000)
+val DarkSurface = Color(0xFF0B0E14)
+val DarkSurfaceContainer = Color(0xFF12151C)
+val DarkSurfaceContainerHigh = Color(0xFF1D222D)
+val DarkPrimary = Color(0xFFFFB74D)
+val DarkOnPrimary = Color(0xFF1A1100)
+val DarkOnBackground = Color(0xFFF3F4F6)
+val DarkOnSurfaceVariant = Color(0xFF9CA3AF)
+val DarkSuccess = Color(0xFF34D399)
+val DarkError = Color(0xFFF87171)
+val DarkOnError = Color(0xFF2B0707)
+val DarkWarning = Color(0xFFFBBF24)
+val DarkOutline = Color(0xFF2B3242)
+
+// Light (Opsional untuk layar manajemen)
+val LightBackground = Color(0xFFF8F9FC)
+val LightSurfaceContainer = Color(0xFFFFFFFF)
+val LightSurfaceContainerHigh = Color(0xFFEEF1F6)
+val LightPrimary = Color(0xFFB45309)
+val LightOnPrimary = Color(0xFFFFFFFF)
+val LightOnBackground = Color(0xFF111827)
+val LightOnSurfaceVariant = Color(0xFF4B5563)
+val LightSuccess = Color(0xFF059669)
+val LightError = Color(0xFFDC2626)
+val LightOnError = Color(0xFFFFFFFF)
+val LightWarning = Color(0xFFD97706)
+val LightOutline = Color(0xFFD1D5DB)
