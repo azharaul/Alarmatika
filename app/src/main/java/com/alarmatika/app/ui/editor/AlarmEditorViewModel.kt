@@ -52,6 +52,7 @@ class AlarmEditorViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(defaultNewState())
     val uiState: StateFlow<AlarmEditorUiState> = _uiState.asStateFlow()
+    private var isMutating: Boolean = false
 
     init {
         if (editingAlarmId > 0L) {
@@ -173,43 +174,55 @@ class AlarmEditorViewModel @Inject constructor(
     }
 
     fun saveAlarm(onSaved: () -> Unit = {}) {
+        if (isMutating) return
+        isMutating = true
         val state = _uiState.value
         viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            val alarm = Alarm(
-                id = state.alarmId,
-                hour = state.hour,
-                minute = state.minute,
-                label = state.label.trim(),
-                repeatDaysMask = state.repeatDaysMask,
-                isEnabled = true,
-                difficulty = state.difficulty,
-                questionCount = state.questionCount,
-                maxSnoozeCount = state.maxSnoozeCount,
-                snoozeDurationMinutes = state.snoozeDurationMinutes,
-                ringtoneUri = state.ringtoneUri,
-                vibrateEnabled = state.vibrateEnabled,
-                volumeFloorPercent = state.volumeFloorPercent,
-                createdAtEpochMs = if (state.isEditMode) state.createdAtEpochMs else now,
-                updatedAtEpochMs = now
-            )
-            val persistedId = alarmRepository.upsert(alarm)
-            alarmScheduler.schedule(alarm.copy(id = persistedId))
-            _uiState.update { it.copy(alarmId = persistedId, isSaved = true) }
-            onSaved()
+            try {
+                val now = System.currentTimeMillis()
+                val alarm = Alarm(
+                    id = state.alarmId,
+                    hour = state.hour,
+                    minute = state.minute,
+                    label = state.label.trim(),
+                    repeatDaysMask = state.repeatDaysMask,
+                    isEnabled = true,
+                    difficulty = state.difficulty,
+                    questionCount = state.questionCount,
+                    maxSnoozeCount = state.maxSnoozeCount,
+                    snoozeDurationMinutes = state.snoozeDurationMinutes,
+                    ringtoneUri = state.ringtoneUri,
+                    vibrateEnabled = state.vibrateEnabled,
+                    volumeFloorPercent = state.volumeFloorPercent,
+                    createdAtEpochMs = if (state.isEditMode) state.createdAtEpochMs else now,
+                    updatedAtEpochMs = now
+                )
+                val persistedId = alarmRepository.upsert(alarm)
+                alarmScheduler.schedule(alarm.copy(id = persistedId))
+                _uiState.update { it.copy(alarmId = persistedId, isSaved = true) }
+                onSaved()
+            } finally {
+                isMutating = false
+            }
         }
     }
 
     fun deleteAlarm(onDeleted: () -> Unit = {}) {
+        if (isMutating) return
         val id = _uiState.value.alarmId
         if (id <= 0L) {
             onDeleted()
             return
         }
+        isMutating = true
         viewModelScope.launch {
-            alarmScheduler.cancel(id)
-            alarmRepository.delete(id)
-            onDeleted()
+            try {
+                alarmScheduler.cancel(id)
+                alarmRepository.delete(id)
+                onDeleted()
+            } finally {
+                isMutating = false
+            }
         }
     }
 

@@ -50,7 +50,8 @@ class AlarmNotificationHelper @Inject constructor(
     fun buildRingingNotification(
         alarmId: Long,
         alarmLabel: String,
-        timeText: String
+        timeText: String,
+        includeFullScreenIntent: Boolean = true
     ): Notification {
         ensureChannelsCreated()
 
@@ -67,10 +68,10 @@ class AlarmNotificationHelper @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (alarmLabel.isNotBlank()) "$timeText • $alarmLabel" else "Alarm $timeText"
+        val title = if (alarmLabel.isNotBlank()) "$timeText, $alarmLabel" else "Alarm $timeText"
 
-        return NotificationCompat.Builder(context, CHANNEL_ALARM_RINGING)
-            .setSmallIcon(R.drawable.ic_launcher_alarmatika)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM_RINGING)
+            .setSmallIcon(R.drawable.ic_notification_alarm)
             .setContentTitle(title)
             .setContentText("Selesaikan soal matematika untuk mematikan alarm")
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -79,8 +80,12 @@ class AlarmNotificationHelper @Inject constructor(
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreenPendingIntent)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
-            .build()
+
+        if (includeFullScreenIntent) {
+            builder.setFullScreenIntent(fullScreenPendingIntent, true)
+        }
+
+        return builder.build()
     }
 
     fun showMissedAlarmNotification(
@@ -102,8 +107,8 @@ class AlarmNotificationHelper @Inject constructor(
 
         val labelSuffix = if (alarmLabel.isNotBlank()) " ($alarmLabel)" else ""
         val notification = NotificationCompat.Builder(context, CHANNEL_MISSED_ALARM)
-            .setSmallIcon(R.drawable.ic_launcher_alarmatika)
-            .setContentTitle("Missed Alarm — $timeText$labelSuffix")
+            .setSmallIcon(R.drawable.ic_notification_alarm)
+            .setContentTitle("Alarm Terlewat $timeText$labelSuffix")
             .setContentText("Alarm berhenti otomatis setelah 15 menit tanpa interaksi.")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -111,7 +116,9 @@ class AlarmNotificationHelper @Inject constructor(
             .setContentIntent(contentIntent)
             .build()
 
-        notificationManager.notify(MISSED_NOTIFICATION_BASE_ID + alarmId.toInt(), notification)
+        runCatching {
+            notificationManager.notify(MISSED_NOTIFICATION_BASE_ID + alarmId.toInt(), notification)
+        }
     }
 
     companion object {

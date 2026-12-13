@@ -38,7 +38,7 @@ class AlarmRescheduler @Inject constructor(
         val activeSessions = activeSessionRepository.getAllSessions()
         for (session in activeSessions) {
             val alarm = alarmRepository.getById(session.alarmId)
-            if (alarm == null) {
+            if (alarm == null || !alarm.isEnabled) {
                 activeSessionRepository.clearSession(session.alarmId)
                 clearedStale++
                 continue

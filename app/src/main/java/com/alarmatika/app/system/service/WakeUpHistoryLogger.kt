@@ -3,6 +3,7 @@ package com.alarmatika.app.system.service
 import com.alarmatika.app.domain.model.WakeUpHistory
 import com.alarmatika.app.domain.model.WakeUpOutcome
 import com.alarmatika.app.domain.repository.HistoryRepository
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,7 +21,7 @@ class WakeUpHistoryLogger @Inject constructor(
         val entry = WakeUpHistory(
             alarmId = alarm.id,
             alarmLabel = alarm.label,
-            scheduledTimeText = String.format("%02d:%02d", alarm.hour, alarm.minute),
+            scheduledTimeText = String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute),
             difficulty = alarm.difficulty,
             questionCount = alarm.questionCount,
             wrongAttempts = active.wrongAttempts,

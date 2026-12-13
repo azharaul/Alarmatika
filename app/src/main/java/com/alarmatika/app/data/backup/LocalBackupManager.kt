@@ -5,6 +5,7 @@ import com.alarmatika.app.domain.backup.AlarmBackupPayload
 import com.alarmatika.app.domain.backup.BackupImportResult
 import com.alarmatika.app.domain.model.Alarm
 import com.alarmatika.app.domain.model.DifficultyLevel
+import com.alarmatika.app.domain.repository.ActiveSessionRepository
 import com.alarmatika.app.domain.repository.AlarmRepository
 import com.alarmatika.app.domain.scheduler.AlarmScheduler
 import kotlinx.serialization.encodeToString
@@ -24,7 +25,8 @@ import javax.inject.Singleton
 @Singleton
 class LocalBackupManager @Inject constructor(
     private val alarmRepository: AlarmRepository,
-    private val alarmScheduler: AlarmScheduler
+    private val alarmScheduler: AlarmScheduler,
+    private val activeSessionRepository: ActiveSessionRepository
 ) {
     private val json = Json {
         prettyPrint = true
@@ -125,11 +127,11 @@ class LocalBackupManager @Inject constructor(
         previousAlarms.forEach { oldAlarm ->
             alarmScheduler.cancel(oldAlarm.id)
         }
+        activeSessionRepository.clearAll()
 
         var scheduledCount = 0
         restoredAlarms.forEach { restored ->
-            if (restored.isEnabled) {
-                alarmScheduler.schedule(restored)
+            if (restored.isEnabled && alarmScheduler.schedule(restored) != null) {
                 scheduledCount++
             }
         }

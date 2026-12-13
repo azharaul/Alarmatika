@@ -39,6 +39,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -68,6 +69,7 @@ class AlarmRingingService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var fallbackToneJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var transitioningAlarmId: Long? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -77,15 +79,26 @@ class AlarmRingingService : Service() {
             AlarmIntents.ACTION_SERVICE_START -> {
                 val alarmId = intent?.getLongExtra(AlarmIntents.EXTRA_ALARM_ID, -1L) ?: -1L
                 val snoozeCountUsed = intent?.getIntExtra(AlarmIntents.EXTRA_SNOOZE_COUNT_USED, 0) ?: 0
+                val triggerType = intent?.getStringExtra(AlarmIntents.EXTRA_TRIGGER_TYPE)
+                    ?: AlarmIntents.TRIGGER_TYPE_SCHEDULED
                 if (alarmId <= 0L) {
-                    if (stateHolder.activeAlarm.value == null) stopSelf()
+                    if (stateHolder.activeAlarm.value == null) {
+                        // Penuhi kontrak startForegroundService Android 12-16 sebelum stopSelf
+                        startForegroundWithPlaceholder(1L)
+                        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                     return START_NOT_STICKY
                 }
                 if (stateHolder.activeAlarm.value == null) {
                     startForegroundWithPlaceholder(alarmId)
                 }
                 serviceScope.launch {
-                    handleIncomingAlarm(alarmId = alarmId, incomingSnoozeCount = snoozeCountUsed)
+                    handleIncomingAlarm(
+                        alarmId = alarmId,
+                        incomingSnoozeCount = snoozeCountUsed,
+                        triggerType = triggerType
+                    )
                 }
             }
             AlarmIntents.ACTION_SERVICE_UPDATE_PROGRESS -> {
@@ -128,7 +141,8 @@ class AlarmRingingService : Service() {
         val notification = notificationHelper.buildRingingNotification(
             alarmId = alarmId,
             alarmLabel = "",
-            timeText = "Alarmatika"
+            timeText = "Alarmatika",
+            includeFullScreenIntent = false
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
@@ -142,59 +156,87 @@ class AlarmRingingService : Service() {
         }
     }
 
-    private suspend fun handleIncomingAlarm(alarmId: Long, incomingSnoozeCount: Int) {
-        when (collisionQueue.onIncomingTrigger(alarmId, incomingSnoozeCount)) {
+    private suspend fun handleIncomingAlarm(
+        alarmId: Long,
+        incomingSnoozeCount: Int,
+        triggerType: String
+    ) {
+        when (collisionQueue.onIncomingTrigger(alarmId, incomingSnoozeCount, triggerType)) {
             is AlarmCollisionQueue.EnqueueDecision.QueuedBehind -> return
             AlarmCollisionQueue.EnqueueDecision.AlreadyActiveSameAlarm -> {
                 launchChallengeActivity(alarmId)
                 return
             }
             AlarmCollisionQueue.EnqueueDecision.StartImmediately -> {
-                startAlarmSession(alarmId = alarmId, incomingSnoozeCount = incomingSnoozeCount)
+                startAlarmSession(
+                    alarmId = alarmId,
+                    incomingSnoozeCount = incomingSnoozeCount,
+                    triggerType = triggerType
+                )
             }
         }
     }
 
-    private suspend fun startAlarmSession(alarmId: Long, incomingSnoozeCount: Int) {
+    private suspend fun startAlarmSession(
+        alarmId: Long,
+        incomingSnoozeCount: Int,
+        triggerType: String
+    ) {
         val alarm = alarmRepository.getById(alarmId)
         if (alarm == null) {
             val next = collisionQueue.onActiveFinished(alarmId)
             if (next != null) {
-                startAlarmSession(next.alarmId, next.snoozeCountUsed)
+                startAlarmSession(next.alarmId, next.snoozeCountUsed, next.triggerType)
             } else {
                 stopEverythingAndFinish()
             }
             return
         }
 
+        val now = System.currentTimeMillis()
         val existingSession = activeSessionRepository.getByAlarmId(alarm.id)
-        val startedAt = existingSession?.startedAtEpochMs ?: System.currentTimeMillis()
-        val solvedCount = existingSession?.solvedCount ?: 0
-        val wrongAttempts = existingSession?.wrongAttempts ?: 0
-        val effectiveSnoozeUsed = maxOf(existingSession?.snoozeCountUsed ?: 0, incomingSnoozeCount)
+        val resolved = AlarmSessionPolicy.resolveSessionStart(
+            triggerType = triggerType,
+            existingSession = existingSession,
+            incomingSnoozeCount = incomingSnoozeCount,
+            nowEpochMs = now
+        )
 
         val originalVolume = volumeFloorEnforcer.start(
             scope = serviceScope,
             floorPercent = alarm.volumeFloorPercent,
-            previouslySavedOriginalVolume = existingSession?.originalAlarmVolume
+            previouslySavedOriginalVolume = resolved.previouslySavedOriginalVolume
         )
 
         val persistedSession = ActiveAlarmSession(
             alarmId = alarm.id,
-            startedAtEpochMs = startedAt,
-            solvedCount = solvedCount,
-            wrongAttempts = wrongAttempts,
-            snoozeCountUsed = effectiveSnoozeUsed,
+            startedAtEpochMs = resolved.startedAtEpochMs,
+            solvedCount = resolved.solvedCount,
+            wrongAttempts = resolved.wrongAttempts,
+            snoozeCountUsed = resolved.snoozeCountUsed,
             originalAlarmVolume = originalVolume,
             status = SessionStatus.RINGING
         )
         activeSessionRepository.saveSession(persistedSession)
 
-        val timeText = String.format("%02d:%02d", alarm.hour, alarm.minute)
+        // Set state aktif SEBELUM memublikasikan notifikasi fullScreenIntent agar
+        // AlarmChallengeActivity selalu langsung melihat sesi aktif saat dibuka sistem.
+        stateHolder.setActive(
+            ActiveRingingAlarm(
+                alarm = alarm,
+                startedAtEpochMs = resolved.startedAtEpochMs,
+                solvedCount = resolved.solvedCount,
+                wrongAttempts = resolved.wrongAttempts,
+                snoozeCountUsed = resolved.snoozeCountUsed
+            )
+        )
+
+        val timeText = String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute)
         val notification = notificationHelper.buildRingingNotification(
             alarmId = alarm.id,
             alarmLabel = alarm.label,
-            timeText = timeText
+            timeText = timeText,
+            includeFullScreenIntent = true
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
@@ -206,16 +248,6 @@ class AlarmRingingService : Service() {
         } else {
             startForeground(AlarmNotificationHelper.FOREGROUND_NOTIFICATION_ID, notification)
         }
-
-        stateHolder.setActive(
-            ActiveRingingAlarm(
-                alarm = alarm,
-                startedAtEpochMs = startedAt,
-                solvedCount = solvedCount,
-                wrongAttempts = wrongAttempts,
-                snoozeCountUsed = effectiveSnoozeUsed
-            )
-        )
 
         acquireHardTimeoutWakeLock()
         startAlarmAudioWithFadeIn(alarm)
@@ -225,7 +257,8 @@ class AlarmRingingService : Service() {
 
         autoTimeoutWatcher.start(
             scope = serviceScope,
-            startedAtEpochMs = startedAt,
+            startedAtEpochMs = resolved.startedAtEpochMs,
+            nowEpochMs = now,
             timeoutDurationMs = AutoTimeoutWatcher.DEFAULT_TIMEOUT_MS,
             onTimeout = { handleMissedTimeout() }
         )
@@ -235,66 +268,93 @@ class AlarmRingingService : Service() {
 
     private suspend fun handleDismiss() {
         val active = stateHolder.activeAlarm.value
-        if (active != null) {
-            val alarm = active.alarm
+        if (active == null) {
+            stopEverythingAndFinish()
+            return
+        }
+        val alarm = active.alarm
+        if (transitioningAlarmId == alarm.id) return
+        transitioningAlarmId = alarm.id
+        try {
+            autoTimeoutWatcher.cancel()
             wakeUpHistoryLogger.logSessionEnd(active = active, outcome = WakeUpOutcome.DISMISSED)
             activeSessionRepository.clearSession(alarm.id)
             rescheduleOrDisableAfterEnd(alarm)
             finishOrStartNextQueued(alarm.id)
-        } else {
-            stopEverythingAndFinish()
+        } finally {
+            if (transitioningAlarmId == alarm.id) {
+                transitioningAlarmId = null
+            }
         }
     }
 
     private suspend fun handleMissedTimeout() {
         val active = stateHolder.activeAlarm.value
-        if (active != null) {
-            val alarm = active.alarm
+        if (active == null) {
+            stopEverythingAndFinish()
+            return
+        }
+        val alarm = active.alarm
+        if (transitioningAlarmId == alarm.id) return
+        transitioningAlarmId = alarm.id
+        try {
+            autoTimeoutWatcher.cancel()
             wakeUpHistoryLogger.logSessionEnd(active = active, outcome = WakeUpOutcome.MISSED)
             activeSessionRepository.clearSession(alarm.id)
             rescheduleOrDisableAfterEnd(alarm)
             notificationHelper.showMissedAlarmNotification(
                 alarmId = alarm.id,
                 alarmLabel = alarm.label,
-                timeText = String.format("%02d:%02d", alarm.hour, alarm.minute)
+                timeText = String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute)
             )
             finishOrStartNextQueued(alarm.id)
-        } else {
-            stopEverythingAndFinish()
+        } finally {
+            if (transitioningAlarmId == alarm.id) {
+                transitioningAlarmId = null
+            }
         }
     }
 
     private suspend fun handleSnooze() {
         val active = stateHolder.activeAlarm.value
-        if (active != null) {
-            val alarm = active.alarm
-            val nextSnoozeCount = active.snoozeCountUsed + 1
-            if (nextSnoozeCount <= alarm.maxSnoozeCount) {
-                val existing = activeSessionRepository.getByAlarmId(alarm.id)
-                activeSessionRepository.saveSession(
-                    ActiveAlarmSession(
-                        alarmId = alarm.id,
-                        startedAtEpochMs = active.startedAtEpochMs,
-                        solvedCount = active.solvedCount,
-                        wrongAttempts = active.wrongAttempts,
-                        snoozeCountUsed = nextSnoozeCount,
-                        originalAlarmVolume = existing?.originalAlarmVolume,
-                        status = SessionStatus.SNOOZED
-                    )
-                )
-                val snoozeTriggerMs =
-                    System.currentTimeMillis() + alarm.snoozeDurationMinutes * 60_000L
-                alarmScheduler.scheduleSnooze(
-                    alarmId = alarm.id,
-                    triggerAtEpochMs = snoozeTriggerMs,
-                    snoozeCountUsed = nextSnoozeCount
-                )
-            } else {
-                activeSessionRepository.clearSession(alarm.id)
-            }
-            finishOrStartNextQueued(alarm.id)
-        } else {
+        if (active == null) {
             stopEverythingAndFinish()
+            return
+        }
+        val alarm = active.alarm
+        // Anti-cheat: tolak snooze jika kuota sudah habis agar tidak bisa mematikan alarm tanpa soal
+        if (!AlarmSessionPolicy.canAcceptSnooze(alarm, active.snoozeCountUsed)) {
+            return
+        }
+        if (transitioningAlarmId == alarm.id) return
+        transitioningAlarmId = alarm.id
+        try {
+            autoTimeoutWatcher.cancel()
+            val nextSnoozeCount = active.snoozeCountUsed + 1
+            val existing = activeSessionRepository.getByAlarmId(alarm.id)
+            activeSessionRepository.saveSession(
+                ActiveAlarmSession(
+                    alarmId = alarm.id,
+                    startedAtEpochMs = active.startedAtEpochMs,
+                    solvedCount = active.solvedCount,
+                    wrongAttempts = active.wrongAttempts,
+                    snoozeCountUsed = nextSnoozeCount,
+                    originalAlarmVolume = existing?.originalAlarmVolume,
+                    status = SessionStatus.SNOOZED
+                )
+            )
+            val snoozeTriggerMs =
+                System.currentTimeMillis() + alarm.snoozeDurationMinutes * 60_000L
+            alarmScheduler.scheduleSnooze(
+                alarmId = alarm.id,
+                triggerAtEpochMs = snoozeTriggerMs,
+                snoozeCountUsed = nextSnoozeCount
+            )
+            finishOrStartNextQueued(alarm.id)
+        } finally {
+            if (transitioningAlarmId == alarm.id) {
+                transitioningAlarmId = null
+            }
         }
     }
 
@@ -313,7 +373,7 @@ class AlarmRingingService : Service() {
         stopVibration()
         val next = collisionQueue.onActiveFinished(finishedAlarmId)
         if (next != null) {
-            startAlarmSession(next.alarmId, next.snoozeCountUsed)
+            startAlarmSession(next.alarmId, next.snoozeCountUsed, next.triggerType)
         } else {
             stopEverythingAndFinish()
         }
@@ -451,6 +511,9 @@ class AlarmRingingService : Service() {
         stopVibration()
         volumeFloorEnforcer.stopAndRestore()
         releaseWakeLock()
+        collisionQueue.clear()
+        stateHolder.clear()
+        transitioningAlarmId = null
         serviceScope.cancel()
         super.onDestroy()
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.alarmatika.app.data.local.AlarmatikaDatabase
+import com.alarmatika.app.data.repository.RoomActiveSessionRepository
 import com.alarmatika.app.data.repository.RoomAlarmRepository
 import com.alarmatika.app.domain.backup.BackupImportResult
 import com.alarmatika.app.domain.model.Alarm
@@ -39,7 +40,11 @@ class LocalBackupManagerTest {
             .build()
         repository = RoomAlarmRepository(database.alarmDao())
         scheduler = RecordingScheduler()
-        backupManager = LocalBackupManager(repository, scheduler)
+        backupManager = LocalBackupManager(
+            alarmRepository = repository,
+            alarmScheduler = scheduler,
+            activeSessionRepository = RoomActiveSessionRepository(database.activeAlarmSessionDao())
+        )
     }
 
     @After

@@ -59,6 +59,7 @@ import com.alarmatika.app.ui.testchallenge.difficultyLabel
 import com.alarmatika.app.ui.theme.AlarmatikaTextStyles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,7 +158,7 @@ fun AlarmListScreen(
                             coroutineScope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
                                 val result = snackbarHostState.showSnackbar(
-                                    message = "Alarm ${String.format("%02d:%02d", alarm.hour, alarm.minute)} dihapus",
+                                    message = "Alarm ${String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute)} dihapus",
                                     actionLabel = "Urungkan",
                                     duration = SnackbarDuration.Short
                                 )
@@ -277,7 +278,7 @@ private fun AlarmCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = String.format("%02d:%02d", alarm.hour, alarm.minute),
+                        text = String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute),
                         style = AlarmatikaTextStyles.clockCard,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = contentAlpha)
                     )

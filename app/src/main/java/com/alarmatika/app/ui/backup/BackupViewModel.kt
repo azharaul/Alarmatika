@@ -98,13 +98,19 @@ class BackupViewModel @Inject constructor(
             isBusy.value = true
             feedback.value = null
             val importResult = withContext(Dispatchers.IO) {
-                val stream = appContext.contentResolver.openInputStream(uri)
-                if (stream == null) {
-                    BackupImportResult.Failure("Tidak dapat membaca file backup yang dipilih.")
-                } else {
-                    stream.use { input ->
-                        localBackupManager.importFromInputStream(input)
+                runCatching {
+                    val stream = appContext.contentResolver.openInputStream(uri)
+                    if (stream == null) {
+                        BackupImportResult.Failure("Tidak dapat membaca file backup yang dipilih.")
+                    } else {
+                        stream.use { input ->
+                            localBackupManager.importFromInputStream(input)
+                        }
                     }
+                }.getOrElse { error ->
+                    BackupImportResult.Failure(
+                        error.message ?: "Gagal membuka atau membaca file backup yang dipilih."
+                    )
                 }
             }
             feedback.value = when (importResult) {

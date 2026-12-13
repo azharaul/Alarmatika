@@ -57,6 +57,8 @@ import com.alarmatika.app.ui.theme.AlarmatikaTextStyles
 import com.alarmatika.app.ui.theme.AlarmatikaTheme
 import com.alarmatika.app.ui.theme.AlarmatikaThemeDefaults
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -87,10 +89,19 @@ class AlarmChallengeActivity : ComponentActivity() {
         setContent {
             AlarmatikaTheme(forceAmoledDark = true) {
                 val activeAlarm by stateHolder.activeAlarm.collectAsStateWithLifecycle()
+                var hasObservedActive by remember { mutableStateOf(activeAlarm != null) }
 
                 LaunchedEffect(activeAlarm) {
-                    if (activeAlarm == null) {
+                    if (activeAlarm != null) {
+                        hasObservedActive = true
+                    } else if (hasObservedActive) {
                         finishAndRemoveTask()
+                    } else {
+                        // Masa tenggang singkat bila Activity dibuka sistem saat service sedang memuat Room
+                        delay(2_500L)
+                        if (stateHolder.activeAlarm.value == null) {
+                            finishAndRemoveTask()
+                        }
                     }
                 }
 
@@ -115,14 +126,12 @@ class AlarmChallengeActivity : ComponentActivity() {
                                     action = AlarmIntents.ACTION_SERVICE_DISMISS
                                 }
                                 startService(dismissIntent)
-                                finishAndRemoveTask()
                             },
                             onSnooze = {
                                 val snoozeIntent = Intent(this, AlarmRingingService::class.java).apply {
                                     action = AlarmIntents.ACTION_SERVICE_SNOOZE
                                 }
                                 startService(snoozeIntent)
-                                finishAndRemoveTask()
                             }
                         )
                     }
@@ -152,6 +161,13 @@ class AlarmChallengeActivity : ComponentActivity() {
         }
         return super.onKeyDown(keyCode, event)
     }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
 }
 
 @Composable
@@ -173,6 +189,7 @@ private fun AlarmChallengeContent(
         )
     }
     var uiState by remember(engine) { mutableStateOf(engine.state) }
+    var isActionInFlight by remember(alarm.id, active.startedAtEpochMs) { mutableStateOf(false) }
     val shakeOffset = remember { Animatable(0f) }
     val haptic = LocalHapticFeedback.current
     val extendedColors = AlarmatikaThemeDefaults.extendedColors
@@ -204,7 +221,7 @@ private fun AlarmChallengeContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = String.format("%02d:%02d", alarm.hour, alarm.minute),
+                    text = String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute),
                     style = AlarmatikaTextStyles.clockCard,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -302,7 +319,13 @@ private fun AlarmChallengeContent(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (canSnooze) {
                 OutlinedButton(
-                    onClick = onSnooze,
+                    onClick = {
+                        if (!isActionInFlight) {
+                            isActionInFlight = true
+                            onSnooze()
+                        }
+                    },
+                    enabled = !isActionInFlight,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -316,9 +339,10 @@ private fun AlarmChallengeContent(
             }
 
             MathKeypad(
-                onDigitClick = { digit -> uiState = engine.onDigit(digit) },
-                onBackspaceClick = { uiState = engine.onBackspace() },
+                onDigitClick = { digit -> if (!isActionInFlight) uiState = engine.onDigit(digit) },
+                onBackspaceClick = { if (!isActionInFlight) uiState = engine.onBackspace() },
                 onConfirmClick = {
+                    if (isActionInFlight) return@MathKeypad
                     val outcome = engine.onConfirm()
                     uiState = engine.state
                     when (outcome) {
@@ -327,13 +351,14 @@ private fun AlarmChallengeContent(
                             onProgressChanged(uiState.solvedCount, uiState.wrongAttempts)
                         }
                         TestChallengeEngine.SubmissionOutcome.Completed -> {
+                            isActionInFlight = true
                             onProgressChanged(uiState.solvedCount, uiState.wrongAttempts)
                             onSolvedAll()
                         }
                         TestChallengeEngine.SubmissionOutcome.IgnoredEmpty -> Unit
                     }
                 },
-                confirmEnabled = uiState.currentInput.isNotEmpty()
+                confirmEnabled = !isActionInFlight && uiState.currentInput.isNotEmpty()
             )
         }
     }

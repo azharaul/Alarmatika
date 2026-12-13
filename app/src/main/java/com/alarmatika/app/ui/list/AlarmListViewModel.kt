@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 
 data class AlarmListUiState(
@@ -50,7 +51,7 @@ class AlarmListViewModel @Inject constructor(
                 nextTriggerCalculator.formatCountdown(triggerMs, nowMs)
             },
             nextAlarmTime = nextPair?.first?.let { alarm ->
-                String.format("%02d:%02d", alarm.hour, alarm.minute)
+                String.format(Locale.US, "%02d:%02d", alarm.hour, alarm.minute)
             },
             nextAlarmLabel = nextPair?.first?.label?.takeIf { it.isNotBlank() },
             isLoading = false

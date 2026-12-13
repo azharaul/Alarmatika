@@ -158,8 +158,15 @@ fun PermissionHealthScreen(
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) {
-        snapshot = inspector.inspect()
+    ) { granted ->
+        val updated = inspector.inspect()
+        snapshot = updated
+        if (!granted || !updated.notificationsGranted) {
+            // Bila izin ditolak permanen atau kanal dinonaktifkan di sistem, buka Setelan Notifikasi
+            runCatching {
+                context.startActivity(inspector.buildSettingsIntent(PermissionKind.NOTIFICATIONS))
+            }
+        }
     }
 
     Scaffold(

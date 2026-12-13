@@ -1,5 +1,6 @@
 package com.alarmatika.app.system.service
 
+import com.alarmatika.app.system.scheduler.AlarmIntents
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,7 +16,8 @@ class AlarmCollisionQueue @Inject constructor() {
 
     data class QueuedTrigger(
         val alarmId: Long,
-        val snoozeCountUsed: Int = 0
+        val snoozeCountUsed: Int = 0,
+        val triggerType: String = AlarmIntents.TRIGGER_TYPE_SCHEDULED
     )
 
     sealed interface EnqueueDecision {
@@ -25,7 +27,11 @@ class AlarmCollisionQueue @Inject constructor() {
     }
 
     @Synchronized
-    fun onIncomingTrigger(alarmId: Long, snoozeCountUsed: Int = 0): EnqueueDecision {
+    fun onIncomingTrigger(
+        alarmId: Long,
+        snoozeCountUsed: Int = 0,
+        triggerType: String = AlarmIntents.TRIGGER_TYPE_SCHEDULED
+    ): EnqueueDecision {
         val current = activeAlarmId
         if (current == null) {
             activeAlarmId = alarmId
@@ -38,15 +44,22 @@ class AlarmCollisionQueue @Inject constructor() {
         if (existingIdx >= 0) {
             return EnqueueDecision.QueuedBehind(current, existingIdx + 1)
         }
-        pendingQueue.addLast(QueuedTrigger(alarmId = alarmId, snoozeCountUsed = snoozeCountUsed))
+        pendingQueue.addLast(
+            QueuedTrigger(
+                alarmId = alarmId,
+                snoozeCountUsed = snoozeCountUsed,
+                triggerType = triggerType
+            )
+        )
         return EnqueueDecision.QueuedBehind(current, pendingQueue.size)
     }
 
     @Synchronized
     fun onActiveFinished(finishedAlarmId: Long): QueuedTrigger? {
-        if (activeAlarmId == finishedAlarmId) {
-            activeAlarmId = null
+        if (activeAlarmId != null && activeAlarmId != finishedAlarmId) {
+            return null
         }
+        activeAlarmId = null
         val next = pendingQueue.removeFirstOrNull()
         if (next != null) {
             activeAlarmId = next.alarmId
