@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,6 +74,7 @@ import com.alarmatika.app.domain.scheduler.NextTriggerCalculator
 import com.alarmatika.app.ui.testchallenge.TestChallengeModal
 import com.alarmatika.app.ui.testchallenge.difficultyDescription
 import com.alarmatika.app.ui.testchallenge.difficultyLabel
+import com.alarmatika.app.ui.theme.AlarmatikaTextStyles
 import java.time.DayOfWeek
 import kotlin.math.roundToInt
 
@@ -242,7 +245,7 @@ fun AlarmEditorScreen(
                         Surface(
                             onClick = { viewModel.toggleRepeatDay(day) },
                             shape = CircleShape,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(38.dp),
                             color = if (selected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -324,23 +327,23 @@ fun AlarmEditorScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Jumlah Soal",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Default 3 soal, rentang 1 sampai 10",
+                                text = "Rentang 1 sampai 10 soal",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilledTonalIconButton(
                                 onClick = { viewModel.updateQuestionCount(uiState.questionCount - 1) },
@@ -350,8 +353,10 @@ fun AlarmEditorScreen(
                             }
                             Text(
                                 text = "${uiState.questionCount}",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                style = AlarmatikaTextStyles.historyTime,
+                                color = MaterialTheme.colorScheme.primary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(min = 28.dp)
                             )
                             FilledTonalIconButton(
                                 onClick = { viewModel.updateQuestionCount(uiState.questionCount + 1) },
@@ -402,22 +407,22 @@ fun AlarmEditorScreen(
                     }
 
                     if (uiState.maxSnoozeCount > 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Durasi Snooze:",
+                                text = "Durasi Snooze",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            listOf(5, 10, 15).forEach { mins ->
-                                FilterChip(
-                                    selected = uiState.snoozeDurationMinutes == mins,
-                                    onClick = { viewModel.updateSnoozeDuration(mins) },
-                                    label = { Text("$mins mnt") }
-                                )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(5, 10, 15).forEach { mins ->
+                                    FilterChip(
+                                        selected = uiState.snoozeDurationMinutes == mins,
+                                        onClick = { viewModel.updateSnoozeDuration(mins) },
+                                        label = { Text("$mins mnt") }
+                                    )
+                                }
                             }
                         }
                     }
@@ -425,11 +430,13 @@ fun AlarmEditorScreen(
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Batas Volume Minimum (Volume Floor)",
-                                style = MaterialTheme.typography.titleMedium
+                                text = "Batas Volume Minimum",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "${uiState.volumeFloorPercent}%",
