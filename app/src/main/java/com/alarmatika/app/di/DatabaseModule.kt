@@ -3,8 +3,10 @@ package com.alarmatika.app.di
 import android.content.Context
 import androidx.room.Room
 import com.alarmatika.app.data.local.AlarmatikaDatabase
+import com.alarmatika.app.data.local.AlarmatikaMigrations
 import com.alarmatika.app.data.local.dao.ActiveAlarmSessionDao
 import com.alarmatika.app.data.local.dao.AlarmDao
+import com.alarmatika.app.data.local.dao.WakeUpHistoryDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,7 +26,9 @@ object DatabaseModule {
         context,
         AlarmatikaDatabase::class.java,
         AlarmatikaDatabase.DATABASE_NAME
-    ).build()
+    )
+        .addMigrations(AlarmatikaMigrations.MIGRATION_1_2)
+        .build()
 
     @Provides
     fun provideAlarmDao(database: AlarmatikaDatabase): AlarmDao = database.alarmDao()
@@ -32,4 +36,8 @@ object DatabaseModule {
     @Provides
     fun provideActiveAlarmSessionDao(database: AlarmatikaDatabase): ActiveAlarmSessionDao =
         database.activeAlarmSessionDao()
+
+    @Provides
+    fun provideWakeUpHistoryDao(database: AlarmatikaDatabase): WakeUpHistoryDao =
+        database.wakeUpHistoryDao()
 }

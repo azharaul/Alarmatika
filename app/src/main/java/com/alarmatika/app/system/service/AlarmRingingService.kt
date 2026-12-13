@@ -20,6 +20,7 @@ import androidx.core.app.ServiceCompat
 import com.alarmatika.app.domain.model.ActiveAlarmSession
 import com.alarmatika.app.domain.model.Alarm
 import com.alarmatika.app.domain.model.SessionStatus
+import com.alarmatika.app.domain.model.WakeUpOutcome
 import com.alarmatika.app.domain.repository.ActiveSessionRepository
 import com.alarmatika.app.domain.repository.AlarmRepository
 import com.alarmatika.app.domain.scheduler.AlarmScheduler
@@ -60,6 +61,7 @@ class AlarmRingingService : Service() {
     @Inject lateinit var audioFadeController: AudioFadeController
     @Inject lateinit var volumeFloorEnforcer: VolumeFloorEnforcer
     @Inject lateinit var autoTimeoutWatcher: AutoTimeoutWatcher
+    @Inject lateinit var wakeUpHistoryLogger: WakeUpHistoryLogger
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -235,6 +237,7 @@ class AlarmRingingService : Service() {
         val active = stateHolder.activeAlarm.value
         if (active != null) {
             val alarm = active.alarm
+            wakeUpHistoryLogger.logSessionEnd(active = active, outcome = WakeUpOutcome.DISMISSED)
             activeSessionRepository.clearSession(alarm.id)
             rescheduleOrDisableAfterEnd(alarm)
             finishOrStartNextQueued(alarm.id)
@@ -247,6 +250,7 @@ class AlarmRingingService : Service() {
         val active = stateHolder.activeAlarm.value
         if (active != null) {
             val alarm = active.alarm
+            wakeUpHistoryLogger.logSessionEnd(active = active, outcome = WakeUpOutcome.MISSED)
             activeSessionRepository.clearSession(alarm.id)
             rescheduleOrDisableAfterEnd(alarm)
             notificationHelper.showMissedAlarmNotification(
