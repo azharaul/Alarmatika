@@ -1,6 +1,8 @@
 package com.alarmatika.app.di
 
+import com.alarmatika.app.data.repository.RoomActiveSessionRepository
 import com.alarmatika.app.data.repository.RoomAlarmRepository
+import com.alarmatika.app.domain.repository.ActiveSessionRepository
 import com.alarmatika.app.domain.repository.AlarmRepository
 import dagger.Binds
 import dagger.Module
@@ -17,4 +19,10 @@ abstract class RepositoryModule {
     abstract fun bindAlarmRepository(
         impl: RoomAlarmRepository
     ): AlarmRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindActiveSessionRepository(
+        impl: RoomActiveSessionRepository
+    ): ActiveSessionRepository
 }

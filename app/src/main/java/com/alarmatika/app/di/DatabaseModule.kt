@@ -3,6 +3,7 @@ package com.alarmatika.app.di
 import android.content.Context
 import androidx.room.Room
 import com.alarmatika.app.data.local.AlarmatikaDatabase
+import com.alarmatika.app.data.local.dao.ActiveAlarmSessionDao
 import com.alarmatika.app.data.local.dao.AlarmDao
 import dagger.Module
 import dagger.Provides
@@ -27,4 +28,8 @@ object DatabaseModule {
 
     @Provides
     fun provideAlarmDao(database: AlarmatikaDatabase): AlarmDao = database.alarmDao()
+
+    @Provides
+    fun provideActiveAlarmSessionDao(database: AlarmatikaDatabase): ActiveAlarmSessionDao =
+        database.activeAlarmSessionDao()
 }

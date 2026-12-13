@@ -17,7 +17,10 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.ServiceCompat
+import com.alarmatika.app.domain.model.ActiveAlarmSession
 import com.alarmatika.app.domain.model.Alarm
+import com.alarmatika.app.domain.model.SessionStatus
+import com.alarmatika.app.domain.repository.ActiveSessionRepository
 import com.alarmatika.app.domain.repository.AlarmRepository
 import com.alarmatika.app.domain.scheduler.AlarmScheduler
 import com.alarmatika.app.system.notification.AlarmNotificationHelper
@@ -35,16 +38,18 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Foreground Service (mediaPlayback) yang mengelola audio STREAM_ALARM, getar, WakeLock,
- * dan peluncuran [AlarmChallengeActivity] di atas lockscreen.
+ * Foreground Service (mediaPlayback) dengan persistensi sesi aktif di Room,
+ * antrean benturan deterministik (tanpa dua MediaPlayer bertumpuk), dan re-trigger anti-force-close.
  */
 @AndroidEntryPoint
 class AlarmRingingService : Service() {
 
     @Inject lateinit var alarmRepository: AlarmRepository
+    @Inject lateinit var activeSessionRepository: ActiveSessionRepository
     @Inject lateinit var alarmScheduler: AlarmScheduler
     @Inject lateinit var notificationHelper: AlarmNotificationHelper
     @Inject lateinit var stateHolder: AlarmRingingStateHolder
+    @Inject lateinit var collisionQueue: AlarmCollisionQueue
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -61,18 +66,26 @@ class AlarmRingingService : Service() {
                 val alarmId = intent?.getLongExtra(AlarmIntents.EXTRA_ALARM_ID, -1L) ?: -1L
                 val snoozeCountUsed = intent?.getIntExtra(AlarmIntents.EXTRA_SNOOZE_COUNT_USED, 0) ?: 0
                 if (alarmId <= 0L) {
-                    stopSelf()
+                    if (stateHolder.activeAlarm.value == null) stopSelf()
                     return START_NOT_STICKY
                 }
-                startForegroundWithPlaceholder(alarmId)
+                if (stateHolder.activeAlarm.value == null) {
+                    startForegroundWithPlaceholder(alarmId)
+                }
                 serviceScope.launch {
-                    handleStartAlarm(alarmId = alarmId, snoozeCountUsed = snoozeCountUsed)
+                    handleIncomingAlarm(alarmId = alarmId, incomingSnoozeCount = snoozeCountUsed)
                 }
             }
             AlarmIntents.ACTION_SERVICE_UPDATE_PROGRESS -> {
                 val solved = intent?.getIntExtra(AlarmIntents.EXTRA_SOLVED_COUNT, 0) ?: 0
                 val wrong = intent?.getIntExtra(AlarmIntents.EXTRA_WRONG_ATTEMPTS, 0) ?: 0
                 stateHolder.updateProgress(solved, wrong)
+                val activeId = stateHolder.activeAlarm.value?.alarm?.id
+                if (activeId != null) {
+                    serviceScope.launch {
+                        activeSessionRepository.updateProgress(activeId, solved, wrong)
+                    }
+                }
             }
             AlarmIntents.ACTION_SERVICE_DISMISS -> {
                 serviceScope.launch {
@@ -86,6 +99,18 @@ class AlarmRingingService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // Anti-cheat force-close: jadwalkan re-trigger 5 detik tanpa mereset progres di Room
+        val active = stateHolder.activeAlarm.value
+        if (active != null) {
+            alarmScheduler.scheduleRetrigger(
+                alarmId = active.alarm.id,
+                delayMs = RETRIGGER_DELAY_MS
+            )
+        }
     }
 
     private fun startForegroundWithPlaceholder(alarmId: Long) {
@@ -106,12 +131,52 @@ class AlarmRingingService : Service() {
         }
     }
 
-    private suspend fun handleStartAlarm(alarmId: Long, snoozeCountUsed: Int) {
+    private suspend fun handleIncomingAlarm(alarmId: Long, incomingSnoozeCount: Int) {
+        when (collisionQueue.onIncomingTrigger(alarmId, incomingSnoozeCount)) {
+            is AlarmCollisionQueue.EnqueueDecision.QueuedBehind -> {
+                // Alarm lain sedang berbunyi; jangan mulai MediaPlayer kedua
+                return
+            }
+            AlarmCollisionQueue.EnqueueDecision.AlreadyActiveSameAlarm -> {
+                // Pastikan layar tantangan muncul kembali di atas lockscreen
+                launchChallengeActivity(alarmId)
+                return
+            }
+            AlarmCollisionQueue.EnqueueDecision.StartImmediately -> {
+                startAlarmSession(alarmId = alarmId, incomingSnoozeCount = incomingSnoozeCount)
+            }
+        }
+    }
+
+    private suspend fun startAlarmSession(alarmId: Long, incomingSnoozeCount: Int) {
         val alarm = alarmRepository.getById(alarmId)
         if (alarm == null) {
-            stopEverythingAndFinish()
+            val next = collisionQueue.onActiveFinished(alarmId)
+            if (next != null) {
+                startAlarmSession(next.alarmId, next.snoozeCountUsed)
+            } else {
+                stopEverythingAndFinish()
+            }
             return
         }
+
+        // Pulihkan sesi Room yang tersimpan agar progres soal & jatah snooze tidak pernah ter-reset
+        val existingSession = activeSessionRepository.getByAlarmId(alarm.id)
+        val startedAt = existingSession?.startedAtEpochMs ?: System.currentTimeMillis()
+        val solvedCount = existingSession?.solvedCount ?: 0
+        val wrongAttempts = existingSession?.wrongAttempts ?: 0
+        val effectiveSnoozeUsed = maxOf(existingSession?.snoozeCountUsed ?: 0, incomingSnoozeCount)
+
+        val persistedSession = ActiveAlarmSession(
+            alarmId = alarm.id,
+            startedAtEpochMs = startedAt,
+            solvedCount = solvedCount,
+            wrongAttempts = wrongAttempts,
+            snoozeCountUsed = effectiveSnoozeUsed,
+            originalAlarmVolume = existingSession?.originalAlarmVolume,
+            status = SessionStatus.RINGING
+        )
+        activeSessionRepository.saveSession(persistedSession)
 
         val timeText = String.format("%02d:%02d", alarm.hour, alarm.minute)
         val notification = notificationHelper.buildRingingNotification(
@@ -133,10 +198,10 @@ class AlarmRingingService : Service() {
         stateHolder.setActive(
             ActiveRingingAlarm(
                 alarm = alarm,
-                startedAtEpochMs = System.currentTimeMillis(),
-                solvedCount = 0,
-                wrongAttempts = 0,
-                snoozeCountUsed = snoozeCountUsed
+                startedAtEpochMs = startedAt,
+                solvedCount = solvedCount,
+                wrongAttempts = wrongAttempts,
+                snoozeCountUsed = effectiveSnoozeUsed
             )
         )
 
@@ -152,14 +217,17 @@ class AlarmRingingService : Service() {
         val active = stateHolder.activeAlarm.value
         if (active != null) {
             val alarm = active.alarm
+            activeSessionRepository.clearSession(alarm.id)
             if (alarm.isRepeating) {
                 alarmScheduler.schedule(alarm)
             } else {
                 alarmRepository.setEnabled(alarm.id, false)
                 alarmScheduler.cancel(alarm.id)
             }
+            finishOrStartNextQueued(alarm.id)
+        } else {
+            stopEverythingAndFinish()
         }
-        stopEverythingAndFinish()
     }
 
     private suspend fun handleSnooze() {
@@ -168,6 +236,18 @@ class AlarmRingingService : Service() {
             val alarm = active.alarm
             val nextSnoozeCount = active.snoozeCountUsed + 1
             if (nextSnoozeCount <= alarm.maxSnoozeCount) {
+                val existing = activeSessionRepository.getByAlarmId(alarm.id)
+                activeSessionRepository.saveSession(
+                    ActiveAlarmSession(
+                        alarmId = alarm.id,
+                        startedAtEpochMs = active.startedAtEpochMs,
+                        solvedCount = active.solvedCount,
+                        wrongAttempts = active.wrongAttempts,
+                        snoozeCountUsed = nextSnoozeCount,
+                        originalAlarmVolume = existing?.originalAlarmVolume,
+                        status = SessionStatus.SNOOZED
+                    )
+                )
                 val snoozeTriggerMs =
                     System.currentTimeMillis() + alarm.snoozeDurationMinutes * 60_000L
                 alarmScheduler.scheduleSnooze(
@@ -175,9 +255,24 @@ class AlarmRingingService : Service() {
                     triggerAtEpochMs = snoozeTriggerMs,
                     snoozeCountUsed = nextSnoozeCount
                 )
+            } else {
+                activeSessionRepository.clearSession(alarm.id)
             }
+            finishOrStartNextQueued(alarm.id)
+        } else {
+            stopEverythingAndFinish()
         }
-        stopEverythingAndFinish()
+    }
+
+    private suspend fun finishOrStartNextQueued(finishedAlarmId: Long) {
+        stopAlarmAudio()
+        stopVibration()
+        val next = collisionQueue.onActiveFinished(finishedAlarmId)
+        if (next != null) {
+            startAlarmSession(next.alarmId, next.snoozeCountUsed)
+        } else {
+            stopEverythingAndFinish()
+        }
     }
 
     private fun startAlarmAudio(alarm: Alarm) {
@@ -209,7 +304,6 @@ class AlarmRingingService : Service() {
             }
         }
 
-        // Fallback internal berbasis ToneGenerator jika seluruh URI sistem/lokal gagal dibuka
         fallbackToneJob = serviceScope.launch(Dispatchers.Default) {
             val toneGenerator = runCatching {
                 ToneGenerator(AudioManager.STREAM_ALARM, 90)
@@ -293,6 +387,7 @@ class AlarmRingingService : Service() {
         stopAlarmAudio()
         stopVibration()
         releaseWakeLock()
+        collisionQueue.clear()
         stateHolder.clear()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -307,7 +402,7 @@ class AlarmRingingService : Service() {
     }
 
     companion object {
-        // Hard safety timeout 16 menit (> 15 menit auto-timeout) agar WakeLock tidak pernah bocor
         const val HARD_WAKELOCK_TIMEOUT_MS = 16L * 60_000L
+        const val RETRIGGER_DELAY_MS = 5_000L
     }
 }

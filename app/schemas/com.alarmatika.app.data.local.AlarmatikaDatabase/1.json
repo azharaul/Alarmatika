@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "db446cfcc2c54fb2d93a9ff65abe7b45",
+    "identityHash": "336a28f122c25f290d8f83b8e5fbb7cb",
     "entities": [
       {
         "tableName": "alarms",
@@ -107,12 +107,68 @@
         },
         "indices": [],
         "foreignKeys": []
+      },
+      {
+        "tableName": "active_alarm_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`alarm_id` INTEGER NOT NULL, `started_at_epoch_ms` INTEGER NOT NULL, `solved_count` INTEGER NOT NULL, `wrong_attempts` INTEGER NOT NULL, `snooze_count_used` INTEGER NOT NULL, `original_alarm_volume` INTEGER, `status` TEXT NOT NULL, PRIMARY KEY(`alarm_id`))",
+        "fields": [
+          {
+            "fieldPath": "alarmId",
+            "columnName": "alarm_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtEpochMs",
+            "columnName": "started_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "solvedCount",
+            "columnName": "solved_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wrongAttempts",
+            "columnName": "wrong_attempts",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoozeCountUsed",
+            "columnName": "snooze_count_used",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalAlarmVolume",
+            "columnName": "original_alarm_volume",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "alarm_id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
       }
     ],
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'db446cfcc2c54fb2d93a9ff65abe7b45')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '336a28f122c25f290d8f83b8e5fbb7cb')"
     ]
   }
 }
