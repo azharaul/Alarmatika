@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +30,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.alarmatika.app.ui.backup.BackupScreen
 import com.alarmatika.app.ui.editor.AlarmEditorScreen
 import com.alarmatika.app.ui.editor.AlarmEditorViewModel
 import com.alarmatika.app.ui.history.HistoryScreen
@@ -42,6 +44,7 @@ object AlarmatikaRoutes {
     const val HISTORY = "history"
     const val ALARM_EDITOR_PATTERN = "alarm_editor/{${AlarmEditorViewModel.ARG_ALARM_ID}}"
     const val PERMISSION_HEALTH = "permission_health"
+    const val BACKUP = "backup"
 
     fun alarmEditor(alarmId: Long = AlarmEditorViewModel.NEW_ALARM_ID): String =
         "alarm_editor/$alarmId"
@@ -57,6 +60,13 @@ fun AlarmatikaNavHost() {
     val permissionHealth = rememberPermissionHealthSnapshot()
 
     val permissionHealthAction: @Composable () -> Unit = {
+        IconButton(onClick = { navController.navigate(AlarmatikaRoutes.BACKUP) }) {
+            Icon(
+                imageVector = Icons.Rounded.SaveAlt,
+                contentDescription = "Backup lokal JSON",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         IconButton(onClick = { navController.navigate(AlarmatikaRoutes.PERMISSION_HEALTH) }) {
             BadgedBox(
                 badge = {
@@ -222,6 +232,12 @@ fun AlarmatikaNavHost() {
 
             composable(route = AlarmatikaRoutes.PERMISSION_HEALTH) {
                 PermissionHealthScreen(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(route = AlarmatikaRoutes.BACKUP) {
+                BackupScreen(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }

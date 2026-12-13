@@ -10,3 +10,6 @@
 .cxx
 *.jks
 *.keystore
+
+# Obsidian workspace cache
+vault/.obsidian/

@@ -18,6 +18,9 @@ class RoomAlarmRepository @Inject constructor(
     override fun observeAlarms(): Flow<List<Alarm>> =
         alarmDao.observeAll().map { entities -> entities.map { it.toDomain() } }
 
+    override suspend fun getAllAlarms(): List<Alarm> =
+        alarmDao.getAll().map { it.toDomain() }
+
     override suspend fun getById(id: Long): Alarm? =
         alarmDao.getById(id)?.toDomain()
 
@@ -33,6 +36,18 @@ class RoomAlarmRepository @Inject constructor(
         }
         val rowId = alarmDao.upsert(normalized.toEntity())
         return if (rowId == -1L) alarm.id else rowId
+    }
+
+    override suspend fun replaceAllAlarms(alarms: List<Alarm>): List<Alarm> {
+        val now = System.currentTimeMillis()
+        val entities = alarms.map { alarm ->
+            alarm.copy(
+                id = 0L,
+                createdAtEpochMs = now,
+                updatedAtEpochMs = now
+            ).toEntity()
+        }
+        return alarmDao.replaceAll(entities).map { it.toDomain() }
     }
 
     override suspend fun setEnabled(id: Long, enabled: Boolean) {

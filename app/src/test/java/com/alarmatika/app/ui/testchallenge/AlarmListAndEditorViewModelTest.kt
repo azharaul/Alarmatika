@@ -110,6 +110,8 @@ class AlarmListAndEditorViewModelTest {
             list.sortedWith(compareBy<Alarm> { it.hour }.thenBy { it.minute }.thenBy { it.id })
         }
 
+        override suspend fun getAllAlarms(): List<Alarm> = items.value
+
         override suspend fun getById(id: Long): Alarm? = items.value.firstOrNull { it.id == id }
 
         override suspend fun getEnabledAlarms(): List<Alarm> = items.value.filter { it.isEnabled }
@@ -119,6 +121,12 @@ class AlarmListAndEditorViewModelTest {
             val stored = alarm.copy(id = assignedId)
             items.value = items.value.filterNot { it.id == assignedId } + stored
             return assignedId
+        }
+
+        override suspend fun replaceAllAlarms(alarms: List<Alarm>): List<Alarm> {
+            val stored = alarms.map { it.copy(id = nextId++) }
+            items.value = stored
+            return stored
         }
 
         override suspend fun setEnabled(id: Long, enabled: Boolean) {

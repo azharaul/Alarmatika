@@ -65,9 +65,11 @@ class SnoozePolicyAndBootRecoveryTest {
 
         val alarmRepo = object : AlarmRepository {
             override fun observeAlarms(): Flow<List<Alarm>> = flowOf(alarms)
+            override suspend fun getAllAlarms(): List<Alarm> = alarms
             override suspend fun getById(id: Long): Alarm? = alarms.firstOrNull { it.id == id }
             override suspend fun getEnabledAlarms(): List<Alarm> = alarms.filter { it.isEnabled }
             override suspend fun upsert(alarm: Alarm): Long = alarm.id
+            override suspend fun replaceAllAlarms(alarms: List<Alarm>): List<Alarm> = alarms
             override suspend fun setEnabled(id: Long, enabled: Boolean) = Unit
             override suspend fun delete(id: Long) = Unit
         }
