@@ -1,7 +1,7 @@
 package com.alarmatika.app.di
 
 import com.alarmatika.app.domain.scheduler.AlarmScheduler
-import com.alarmatika.app.domain.scheduler.NoOpAlarmScheduler
+import com.alarmatika.app.system.scheduler.AndroidAlarmScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -14,5 +14,5 @@ abstract class SchedulerModule {
 
     @Binds
     @Singleton
-    abstract fun bindAlarmScheduler(impl: NoOpAlarmScheduler): AlarmScheduler
+    abstract fun bindAlarmScheduler(impl: AndroidAlarmScheduler): AlarmScheduler
 }

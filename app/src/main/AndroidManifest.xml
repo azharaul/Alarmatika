@@ -32,6 +32,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Layar tantangan matematika terisolasi di atas lockscreen -->
+        <activity
+            android:name=".ui.challenge.AlarmChallengeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Alarmatika"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".system.service.AlarmRingingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".system.receiver.AlarmReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>
