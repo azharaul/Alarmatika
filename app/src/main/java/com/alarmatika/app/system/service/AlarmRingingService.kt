@@ -23,6 +23,9 @@ import com.alarmatika.app.domain.model.SessionStatus
 import com.alarmatika.app.domain.repository.ActiveSessionRepository
 import com.alarmatika.app.domain.repository.AlarmRepository
 import com.alarmatika.app.domain.scheduler.AlarmScheduler
+import com.alarmatika.app.system.audio.AudioFadeController
+import com.alarmatika.app.system.audio.AutoTimeoutWatcher
+import com.alarmatika.app.system.audio.VolumeFloorEnforcer
 import com.alarmatika.app.system.notification.AlarmNotificationHelper
 import com.alarmatika.app.system.scheduler.AlarmIntents
 import com.alarmatika.app.ui.challenge.AlarmChallengeActivity
@@ -38,8 +41,12 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Foreground Service (mediaPlayback) dengan persistensi sesi aktif di Room,
- * antrean benturan deterministik (tanpa dua MediaPlayer bertumpuk), dan re-trigger anti-force-close.
+ * Foreground Service (mediaPlayback) dengan:
+ * - Persistensi sesi aktif Room + anti-force-close re-trigger (onTaskRemoved)
+ * - Antrean benturan deterministik (tanpa 2 MediaPlayer tumpang tindih)
+ * - Audio fade-in 30 detik + fallback otomatis
+ * - Penguncian Volume Floor STREAM_ALARM + pemulihan volume asli
+ * - Auto-timeout 15 menit (Missed Alarm + lepas WakeLock)
  */
 @AndroidEntryPoint
 class AlarmRingingService : Service() {
@@ -50,6 +57,9 @@ class AlarmRingingService : Service() {
     @Inject lateinit var notificationHelper: AlarmNotificationHelper
     @Inject lateinit var stateHolder: AlarmRingingStateHolder
     @Inject lateinit var collisionQueue: AlarmCollisionQueue
+    @Inject lateinit var audioFadeController: AudioFadeController
+    @Inject lateinit var volumeFloorEnforcer: VolumeFloorEnforcer
+    @Inject lateinit var autoTimeoutWatcher: AutoTimeoutWatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -103,7 +113,6 @@ class AlarmRingingService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // Anti-cheat force-close: jadwalkan re-trigger 5 detik tanpa mereset progres di Room
         val active = stateHolder.activeAlarm.value
         if (active != null) {
             alarmScheduler.scheduleRetrigger(
@@ -133,12 +142,8 @@ class AlarmRingingService : Service() {
 
     private suspend fun handleIncomingAlarm(alarmId: Long, incomingSnoozeCount: Int) {
         when (collisionQueue.onIncomingTrigger(alarmId, incomingSnoozeCount)) {
-            is AlarmCollisionQueue.EnqueueDecision.QueuedBehind -> {
-                // Alarm lain sedang berbunyi; jangan mulai MediaPlayer kedua
-                return
-            }
+            is AlarmCollisionQueue.EnqueueDecision.QueuedBehind -> return
             AlarmCollisionQueue.EnqueueDecision.AlreadyActiveSameAlarm -> {
-                // Pastikan layar tantangan muncul kembali di atas lockscreen
                 launchChallengeActivity(alarmId)
                 return
             }
@@ -160,12 +165,17 @@ class AlarmRingingService : Service() {
             return
         }
 
-        // Pulihkan sesi Room yang tersimpan agar progres soal & jatah snooze tidak pernah ter-reset
         val existingSession = activeSessionRepository.getByAlarmId(alarm.id)
         val startedAt = existingSession?.startedAtEpochMs ?: System.currentTimeMillis()
         val solvedCount = existingSession?.solvedCount ?: 0
         val wrongAttempts = existingSession?.wrongAttempts ?: 0
         val effectiveSnoozeUsed = maxOf(existingSession?.snoozeCountUsed ?: 0, incomingSnoozeCount)
+
+        val originalVolume = volumeFloorEnforcer.start(
+            scope = serviceScope,
+            floorPercent = alarm.volumeFloorPercent,
+            previouslySavedOriginalVolume = existingSession?.originalAlarmVolume
+        )
 
         val persistedSession = ActiveAlarmSession(
             alarmId = alarm.id,
@@ -173,7 +183,7 @@ class AlarmRingingService : Service() {
             solvedCount = solvedCount,
             wrongAttempts = wrongAttempts,
             snoozeCountUsed = effectiveSnoozeUsed,
-            originalAlarmVolume = existingSession?.originalAlarmVolume,
+            originalAlarmVolume = originalVolume,
             status = SessionStatus.RINGING
         )
         activeSessionRepository.saveSession(persistedSession)
@@ -206,10 +216,18 @@ class AlarmRingingService : Service() {
         )
 
         acquireHardTimeoutWakeLock()
-        startAlarmAudio(alarm)
+        startAlarmAudioWithFadeIn(alarm)
         if (alarm.vibrateEnabled) {
             startVibration()
         }
+
+        autoTimeoutWatcher.start(
+            scope = serviceScope,
+            startedAtEpochMs = startedAt,
+            timeoutDurationMs = AutoTimeoutWatcher.DEFAULT_TIMEOUT_MS,
+            onTimeout = { handleMissedTimeout() }
+        )
+
         launchChallengeActivity(alarm.id)
     }
 
@@ -218,12 +236,24 @@ class AlarmRingingService : Service() {
         if (active != null) {
             val alarm = active.alarm
             activeSessionRepository.clearSession(alarm.id)
-            if (alarm.isRepeating) {
-                alarmScheduler.schedule(alarm)
-            } else {
-                alarmRepository.setEnabled(alarm.id, false)
-                alarmScheduler.cancel(alarm.id)
-            }
+            rescheduleOrDisableAfterEnd(alarm)
+            finishOrStartNextQueued(alarm.id)
+        } else {
+            stopEverythingAndFinish()
+        }
+    }
+
+    private suspend fun handleMissedTimeout() {
+        val active = stateHolder.activeAlarm.value
+        if (active != null) {
+            val alarm = active.alarm
+            activeSessionRepository.clearSession(alarm.id)
+            rescheduleOrDisableAfterEnd(alarm)
+            notificationHelper.showMissedAlarmNotification(
+                alarmId = alarm.id,
+                alarmLabel = alarm.label,
+                timeText = String.format("%02d:%02d", alarm.hour, alarm.minute)
+            )
             finishOrStartNextQueued(alarm.id)
         } else {
             stopEverythingAndFinish()
@@ -264,7 +294,17 @@ class AlarmRingingService : Service() {
         }
     }
 
+    private suspend fun rescheduleOrDisableAfterEnd(alarm: Alarm) {
+        if (alarm.isRepeating) {
+            alarmScheduler.schedule(alarm)
+        } else {
+            alarmRepository.setEnabled(alarm.id, false)
+            alarmScheduler.cancel(alarm.id)
+        }
+    }
+
     private suspend fun finishOrStartNextQueued(finishedAlarmId: Long) {
+        autoTimeoutWatcher.cancel()
         stopAlarmAudio()
         stopVibration()
         val next = collisionQueue.onActiveFinished(finishedAlarmId)
@@ -275,7 +315,7 @@ class AlarmRingingService : Service() {
         }
     }
 
-    private fun startAlarmAudio(alarm: Alarm) {
+    private fun startAlarmAudioWithFadeIn(alarm: Alarm) {
         stopAlarmAudio()
 
         val candidateUris = buildList {
@@ -295,9 +335,14 @@ class AlarmRingingService : Service() {
                 )
                 player.setDataSource(this, uri)
                 player.isLooping = true
+                player.setVolume(AudioFadeController.MIN_GAIN, AudioFadeController.MIN_GAIN)
                 player.prepare()
                 player.start()
                 mediaPlayer = player
+
+                audioFadeController.startFadeIn(serviceScope) { gain ->
+                    runCatching { mediaPlayer?.setVolume(gain, gain) }
+                }
                 return
             } catch (_: Exception) {
                 runCatching { player.release() }
@@ -321,6 +366,7 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopAlarmAudio() {
+        audioFadeController.stop()
         fallbackToneJob?.cancel()
         fallbackToneJob = null
         mediaPlayer?.let { player ->
@@ -384,8 +430,10 @@ class AlarmRingingService : Service() {
     }
 
     private fun stopEverythingAndFinish() {
+        autoTimeoutWatcher.cancel()
         stopAlarmAudio()
         stopVibration()
+        volumeFloorEnforcer.stopAndRestore()
         releaseWakeLock()
         collisionQueue.clear()
         stateHolder.clear()
@@ -394,8 +442,10 @@ class AlarmRingingService : Service() {
     }
 
     override fun onDestroy() {
+        autoTimeoutWatcher.cancel()
         stopAlarmAudio()
         stopVibration()
+        volumeFloorEnforcer.stopAndRestore()
         releaseWakeLock()
         serviceScope.cancel()
         super.onDestroy()
