@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alarmatika.app.domain.math.MathQuestionGenerator
+import com.alarmatika.app.domain.scheduler.SnoozePolicy
 import com.alarmatika.app.system.scheduler.AlarmIntents
 import com.alarmatika.app.system.service.ActiveRingingAlarm
 import com.alarmatika.app.system.service.AlarmRingingService
@@ -185,8 +186,8 @@ private fun AlarmChallengeContent(
         }
     }
 
-    val remainingSnoozes = (alarm.maxSnoozeCount - active.snoozeCountUsed).coerceAtLeast(0)
-    val canSnooze = alarm.maxSnoozeCount > 0 && remainingSnoozes > 0
+    val remainingSnoozes = SnoozePolicy.remainingSnoozes(alarm.maxSnoozeCount, active.snoozeCountUsed)
+    val canSnooze = SnoozePolicy.canSnooze(alarm, active.snoozeCountUsed)
 
     Column(
         modifier = Modifier
