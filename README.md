@@ -21,7 +21,7 @@ Dirancang tanpa koneksi internet (`0` izin `INTERNET` maupun `ACCESS_NETWORK_STA
 
 - **Penjadwalan akurat menembus Doze Mode:** menggunakan `AlarmManager.setAlarmClock()` serta `ForegroundService` (`mediaPlayback`) dan Full-Screen Intent di atas lockscreen.
 - **Anti-Force-Close & Antrean Tabrakan:** sesi alarm aktif disimpan di Room (`active_alarm_sessions`); jika aplikasi ditutup dari Recent Apps (`onTaskRemoved`), alarm otomatis berbunyi ulang dalam 5 detik. Alarm yang berbunyi bersamaan diantrekan secara deterministik lewat `AlarmCollisionQueue`.
-- **Proteksi Audio (`STREAM_ALARM`):** fade-in bertahap selama 30 detik, batas volume minimum (_volume floor_) yang menahan penurunan volume saat tantangan berjalan, tombol Back dan Volume Down diblokir, lalu volume asli perangkat dipulihkan setelah alarm selesai.
+- **Proteksi Audio (`STREAM_ALARM`):** fade-in bertahap per alarm yang dapat dinyalakan/dimatikan (preset `10`, `20`, `30`, atau `60` detik, maupun langsung volume penuh), batas volume minimum (_volume floor_ `30%–100%`) yang menahan penurunan volume saat tantangan berjalan, tombol Back dan Volume Down diblokir, lalu volume asli perangkat dipulihkan setelah alarm selesai.
 - **Snooze Terbatas & Auto-Timeout:** batas snooze `0–2x` dan penghentian otomatis setelah 15 menit (dicatat sebagai _Missed Alarm_) dengan timeout WakeLock keras.
 - **Pemulihan Otomatis (`BootReceiver`):** menjadwalkan ulang seluruh alarm aktif setelah perangkat restart (`BOOT_COMPLETED`, `LOCKED_BOOT_COMPLETED`), perubahan jam/zona waktu, atau update aplikasi.
 - **Kesehatan Izin Android 8–15+:** layar pemeriksaan otomatis (`Exact Alarm`, `Full-Screen Intent`, `Notifikasi`, `Optimasi Baterai`) dengan pembaruan status saat kembali dari Pengaturan sistem dan panduan bypass baterai untuk berbagai merek OEM.
@@ -34,7 +34,7 @@ Dirancang tanpa koneksi internet (`0` izin `INTERNET` maupun `ACCESS_NETWORK_STA
 ## Arsitektur & Stack Teknologi
 
 - **Bahasa & UI:** Kotlin `2.1.0`, Jetpack Compose (Material 3 BOM `2024.12.01`), tema **AMOLED Obsidian + Warm Amber** dengan angka tabular (`tnum`) dan hierarki permukaan bersih.
-- **Penyimpanan Lokal:** Room `2.6.1` (KSP, `exportSchema = true`, migrasi eksplisit `v1 -> v2`).
+- **Penyimpanan Lokal:** Room `2.6.1` (KSP, `exportSchema = true`, migrasi eksplisit `v1 -> v2 -> v3`).
 - **Dependency Injection & Async:** Hilt `2.54`, Kotlin Coroutines & Flow.
 - **Serialisasi Backup:** `kotlinx.serialization` JSON `1.7.3`.
 - **Kompatibilitas SDK:** `minSdk = 26` (Android 8.0), `targetSdk = 35` (Android 15), teruji berjalan di perangkat fisik hingga Android 16 (API 36).
@@ -44,9 +44,9 @@ Dirancang tanpa koneksi internet (`0` izin `INTERNET` maupun `ACCESS_NETWORK_STA
 ```text
 app/src/main/java/com/alarmatika/app/
 ├── domain/        # Model domain, MathQuestionGenerator, NextTriggerCalculator, SnoozePolicy, BackupModels
-├── data/          # Room DB (v1->v2), DAO, Entity, Repository, LocalBackupManager
+├── data/          # Room DB (v1->v2->v3), DAO, Entity, Repository, LocalBackupManager
 ├── system/        # AlarmScheduler, AlarmReceiver, BootReceiver, AlarmRingingService,
-│                  # AudioFadeController, VolumeFloorEnforcer, AutoTimeoutWatcher, PermissionInspector
+│                  # AlarmSessionPolicy, AudioFadeController, VolumeFloorEnforcer, AutoTimeoutWatcher, PermissionInspector
 └── ui/            # Theme tokens, AlarmList, AlarmEditor, AlarmChallengeActivity,
                    # TestChallengeModal, HistoryScreen, PermissionHealthScreen, BackupScreen
 ```
@@ -61,7 +61,7 @@ app/src/main/java/com/alarmatika/app/
 ### Menjalankan Unit Test & Build APK
 
 ```bash
-# Jalankan seluruh unit test (43 test di 14 suite, termasuk fuzz test 30.000 soal & MigrationTestHelper)
+# Jalankan seluruh unit test (55 test di 15 suite, termasuk fuzz test 30.000 soal & MigrationTestHelper v1->v2->v3)
 ./gradlew testDebugUnitTest --no-daemon
 
 # Build APK Debug
