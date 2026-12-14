@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -148,18 +149,10 @@ fun AlarmEditorScreen(
         RingtonePreviewPlayer.resolveDisplayTitle(context, uiState.ringtoneUri)
     }
 
-    if (showTestChallengeModal) {
-        TestChallengeModal(
-            difficulty = uiState.difficulty,
-            questionCount = uiState.questionCount,
-            generator = viewModel.mathQuestionGenerator,
-            onDismiss = { showTestChallengeModal = false }
-        )
-    }
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -571,6 +564,16 @@ fun AlarmEditorScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+
+        if (showTestChallengeModal) {
+            TestChallengeModal(
+                difficulty = uiState.difficulty,
+                questionCount = uiState.questionCount,
+                generator = viewModel.mathQuestionGenerator,
+                onDismiss = { showTestChallengeModal = false }
+            )
         }
     }
 }

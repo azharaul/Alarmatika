@@ -1,8 +1,11 @@
 package com.alarmatika.app.ui.testchallenge
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.alarmatika.app.domain.math.MathQuestionGenerator
 import com.alarmatika.app.domain.model.DifficultyLevel
 import com.alarmatika.app.ui.components.MathKeypad
@@ -75,168 +76,173 @@ fun TestChallengeModal(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        AlarmatikaTheme(forceAmoledDark = true) {
-            val extendedColors = AlarmatikaThemeDefaults.extendedColors
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
+    BackHandler(onBack = onDismiss)
+
+    // Render langsung di Window MainActivity (bukan Dialog terpisah) agar safeDrawingPadding
+    // & edge-to-edge Android 15/16 tidak memotong baris bawah keypad di balik navigation bar.
+    AlarmatikaTheme(forceAmoledDark = true) {
+        val extendedColors = AlarmatikaThemeDefaults.extendedColors
+        val blockTouchInteraction = remember { MutableInteractionSource() }
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = blockTouchInteraction,
+                    indication = null,
+                    onClick = {}
+                ),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    // Header
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Tes soal tanpa audio",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Text(
-                                    text = "Level ${difficultyLabel(difficulty)}, soal ${
-                                        (uiState.solvedCount + if (uiState.isCompleted) 0 else 1)
-                                            .coerceAtMost(uiState.totalQuestions)
-                                    } dari ${uiState.totalQuestions}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Tutup Tes Soal",
-                                    tint = MaterialTheme.colorScheme.onBackground
-                                )
-                            }
-                        }
-
-                        LinearProgressIndicator(
-                            progress = { uiState.solvedCount.toFloat() / uiState.totalQuestions.toFloat() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                        )
-                    }
-
-                    if (uiState.isCompleted) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = extendedColors.success,
-                                modifier = Modifier.height(64.dp)
-                            )
+                // Header
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
                             Text(
-                                text = "Latihan selesai",
-                                style = MaterialTheme.typography.headlineMedium,
+                                text = "Tes soal tanpa audio",
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "${uiState.totalQuestions} soal berhasil diselesaikan (${uiState.wrongAttempts} salah).",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
+                                text = "Level ${difficultyLabel(difficulty)}, soal ${
+                                    (uiState.solvedCount + if (uiState.isCompleted) 0 else 1)
+                                        .coerceAtMost(uiState.totalQuestions)
+                                } dari ${uiState.totalQuestions}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = onDismiss,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Kembali ke Editor")
-                            }
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                    } else {
-                        // Ekspresi & kotak jawaban
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Text(
-                                text = "${uiState.currentQuestion.expression} =",
-                                style = AlarmatikaTextStyles.mathExpression,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                textAlign = TextAlign.Center
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Tutup Tes Soal",
+                                tint = MaterialTheme.colorScheme.onBackground
                             )
+                        }
+                    }
 
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(
-                                    width = 1.5.dp,
-                                    color = when {
-                                        uiState.feedbackIsError -> MaterialTheme.colorScheme.error
-                                        uiState.currentInput.isNotEmpty() -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.outline
-                                    }
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 18.dp, horizontal = 20.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = uiState.currentInput.ifEmpty { "Ketik jawaban" },
-                                        style = AlarmatikaTextStyles.answerDisplay,
-                                        color = if (uiState.currentInput.isEmpty()) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        }
-                                    )
-                                }
-                            }
+                    LinearProgressIndicator(
+                        progress = { uiState.solvedCount.toFloat() / uiState.totalQuestions.toFloat() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                }
 
-                            Text(
-                                text = uiState.feedbackMessage ?: "Jawaban salah akan langsung mengganti soal baru.",
-                                style = MaterialTheme.typography.bodyMedium,
+                if (uiState.isCompleted) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = extendedColors.success,
+                            modifier = Modifier.height(64.dp)
+                        )
+                        Text(
+                            text = "Latihan selesai",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "${uiState.totalQuestions} soal berhasil diselesaikan (${uiState.wrongAttempts} salah).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = onDismiss,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Kembali ke Editor")
+                        }
+                    }
+                } else {
+                    // Ekspresi & kotak jawaban dengan weight(1f) agar keypad selalu penuh di layar
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                    ) {
+                        Text(
+                            text = "${uiState.currentQuestion.expression} =",
+                            style = AlarmatikaTextStyles.mathExpression,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                width = 1.5.dp,
                                 color = when {
                                     uiState.feedbackIsError -> MaterialTheme.colorScheme.error
-                                    uiState.feedbackMessage != null -> extendedColors.success
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                textAlign = TextAlign.Center
+                                    uiState.currentInput.isNotEmpty() -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outline
+                                }
                             )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 18.dp, horizontal = 20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = uiState.currentInput.ifEmpty { "Ketik jawaban" },
+                                    style = AlarmatikaTextStyles.answerDisplay,
+                                    color = if (uiState.currentInput.isEmpty()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            }
                         }
 
-                        MathKeypad(
-                            onDigitClick = { digit -> uiState = engine.onDigit(digit) },
-                            onBackspaceClick = { uiState = engine.onBackspace() },
-                            onConfirmClick = {
-                                engine.onConfirm()
-                                uiState = engine.state
+                        Text(
+                            text = uiState.feedbackMessage ?: "Jawaban salah akan langsung mengganti soal baru.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = when {
+                                uiState.feedbackIsError -> MaterialTheme.colorScheme.error
+                                uiState.feedbackMessage != null -> extendedColors.success
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
-                            confirmEnabled = uiState.currentInput.isNotEmpty()
+                            textAlign = TextAlign.Center
                         )
                     }
+
+                    MathKeypad(
+                        onDigitClick = { digit -> uiState = engine.onDigit(digit) },
+                        onBackspaceClick = { uiState = engine.onBackspace() },
+                        onConfirmClick = {
+                            engine.onConfirm()
+                            uiState = engine.state
+                        },
+                        confirmEnabled = uiState.currentInput.isNotEmpty()
+                    )
                 }
             }
         }

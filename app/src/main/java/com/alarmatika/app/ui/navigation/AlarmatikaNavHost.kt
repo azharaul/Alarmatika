@@ -1,6 +1,8 @@
 package com.alarmatika.app.ui.navigation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -174,12 +176,14 @@ fun AlarmatikaNavHost() {
             }
         }
     ) { innerPadding ->
+        val bottomInsetPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
         NavHost(
             navController = navController,
             startDestination = AlarmatikaRoutes.ALARM_LIST,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
+                .padding(bottomInsetPadding)
+                .consumeWindowInsets(bottomInsetPadding)
         ) {
             composable(route = AlarmatikaRoutes.ALARM_LIST) {
                 AlarmListScreen(
