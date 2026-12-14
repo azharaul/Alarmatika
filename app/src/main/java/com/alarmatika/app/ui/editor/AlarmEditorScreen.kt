@@ -444,6 +444,48 @@ fun AlarmEditorScreen(
                             steps = 13
                         )
                     }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Volume Naik Bertahap (Fade-In)",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = if (uiState.isFadeInEnabled) {
+                                        "Naik pelan selama ${uiState.fadeInDurationSeconds} detik hingga penuh"
+                                    } else {
+                                        "Mati, langsung bunyi di volume penuh"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = uiState.isFadeInEnabled,
+                                onCheckedChange = viewModel::updateFadeInEnabled
+                            )
+                        }
+                        if (uiState.isFadeInEnabled) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(10, 20, 30, 60).forEach { secs ->
+                                    FilterChip(
+                                        selected = uiState.fadeInDurationSeconds == secs,
+                                        onClick = { viewModel.updateFadeInDuration(secs) },
+                                        label = { Text("$secs dtk") }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

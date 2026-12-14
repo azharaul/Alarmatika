@@ -34,4 +34,16 @@ object AlarmatikaMigrations {
             )
         }
     }
+
+    /**
+     * Migrasi eksplisit v2 ke v3: menambahkan kolom fade_in_duration_seconds (default 30 detik,
+     * 0 = mati / langsung volume penuh) pada tabel alarms tanpa kehilangan data alarm lama.
+     */
+    val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE `alarms` ADD COLUMN `fade_in_duration_seconds` INTEGER NOT NULL DEFAULT 30"
+            )
+        }
+    }
 }

@@ -19,6 +19,7 @@ import com.alarmatika.app.domain.repository.ActiveSessionRepository
 import com.alarmatika.app.domain.repository.AlarmRepository
 import com.alarmatika.app.domain.scheduler.AlarmScheduler
 import com.alarmatika.app.domain.scheduler.NextTriggerCalculator
+import com.alarmatika.app.system.audio.AudioFadeController
 import com.alarmatika.app.system.audio.AutoTimeoutWatcher
 import com.alarmatika.app.system.notification.AlarmNotificationHelper
 import com.alarmatika.app.system.scheduler.AlarmIntents
@@ -344,5 +345,156 @@ class BugHunterRegressionTest {
         assertTrue(AlarmSessionPolicy.canAcceptSnooze(twoSnoozeAlarm, snoozeCountUsed = 0))
         assertTrue(AlarmSessionPolicy.canAcceptSnooze(twoSnoozeAlarm, snoozeCountUsed = 1))
         assertFalse(AlarmSessionPolicy.canAcceptSnooze(twoSnoozeAlarm, snoozeCountUsed = 2))
+    }
+
+    @Test
+    fun editorViewModel_fadeInToggleAndPresets_persistsAndRestoresPreviousDuration() = runTest {
+        val saved = mutableListOf<Alarm>()
+        val alarmRepo = object : AlarmRepository {
+            override fun observeAlarms(): Flow<List<Alarm>> = MutableStateFlow(saved.toList())
+            override suspend fun getAllAlarms(): List<Alarm> = saved.toList()
+            override suspend fun getById(id: Long): Alarm? = saved.firstOrNull { it.id == id }
+            override suspend fun getEnabledAlarms(): List<Alarm> = saved.filter { it.isEnabled }
+            override suspend fun upsert(alarm: Alarm): Long {
+                val persisted = alarm.copy(id = if (alarm.id > 0L) alarm.id else 10L)
+                saved.removeAll { it.id == persisted.id }
+                saved.add(persisted)
+                return persisted.id
+            }
+            override suspend fun replaceAllAlarms(alarms: List<Alarm>): List<Alarm> = alarms
+            override suspend fun setEnabled(id: Long, enabled: Boolean) = Unit
+            override suspend fun delete(id: Long) = Unit
+        }
+        val scheduler = object : AlarmScheduler {
+            override fun schedule(alarm: Alarm): Long? = 1_700_000_000_000L
+            override fun scheduleSnooze(alarmId: Long, triggerAtEpochMs: Long, snoozeCountUsed: Int) = Unit
+            override fun scheduleRetrigger(alarmId: Long, delayMs: Long) = Unit
+            override fun cancel(alarmId: Long) = Unit
+        }
+
+        val vm = AlarmEditorViewModel(
+            savedStateHandle = SavedStateHandle(),
+            alarmRepository = alarmRepo,
+            alarmScheduler = scheduler,
+            nextTriggerCalculator = NextTriggerCalculator(),
+            mathQuestionGenerator = MathQuestionGenerator()
+        )
+        advanceUntilIdle()
+
+        // Default fade-in aktif 30 detik
+        assertTrue(vm.uiState.value.isFadeInEnabled)
+        assertEquals(30, vm.uiState.value.fadeInDurationSeconds)
+
+        // Ubah ke preset 60 detik, lalu matikan -> 0 detik
+        vm.updateFadeInDuration(60)
+        assertEquals(60, vm.uiState.value.fadeInDurationSeconds)
+        vm.updateFadeInEnabled(false)
+        assertFalse(vm.uiState.value.isFadeInEnabled)
+        assertEquals(0, vm.uiState.value.fadeInDurationSeconds)
+
+        // Nyalakan kembali -> mengembalikan durasi terakhir (60 detik)
+        vm.updateFadeInEnabled(true)
+        assertTrue(vm.uiState.value.isFadeInEnabled)
+        assertEquals(60, vm.uiState.value.fadeInDurationSeconds)
+
+        // Matikan lalu simpan -> tersimpan fadeInDurationSeconds = 0
+        vm.updateFadeInEnabled(false)
+        vm.saveAlarm()
+        advanceUntilIdle()
+        assertEquals(1, saved.size)
+        assertEquals(0, saved.first().fadeInDurationSeconds)
+    }
+
+    @Test
+    fun backupManager_fadeInRoundTripAndLegacyV1JsonCompatibility() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AlarmatikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val alarmRepo = RoomAlarmRepository(db.alarmDao())
+            val sessionRepo = RoomActiveSessionRepository(db.activeAlarmSessionDao())
+            val scheduler = object : AlarmScheduler {
+                override fun schedule(alarm: Alarm): Long? = 1_700_000_000_000L
+                override fun scheduleSnooze(alarmId: Long, triggerAtEpochMs: Long, snoozeCountUsed: Int) = Unit
+                override fun scheduleRetrigger(alarmId: Long, delayMs: Long) = Unit
+                override fun cancel(alarmId: Long) = Unit
+            }
+            val manager = LocalBackupManager(alarmRepo, scheduler, sessionRepo)
+
+            // 1. Round-trip fadeInDurationSeconds = 0 (mati) dan 10 detik
+            alarmRepo.upsert(
+                Alarm(
+                    hour = 5,
+                    minute = 15,
+                    label = "Langsung Keras",
+                    volumeFloorPercent = 100,
+                    fadeInDurationSeconds = 0
+                )
+            )
+            alarmRepo.upsert(
+                Alarm(
+                    hour = 6,
+                    minute = 0,
+                    label = "Fade Cepat",
+                    volumeFloorPercent = 80,
+                    fadeInDurationSeconds = 10
+                )
+            )
+            val (exportedJson, count) = manager.exportToJson()
+            assertEquals(2, count)
+
+            val roundTrip = manager.importFromJson(exportedJson)
+            assertTrue(roundTrip is BackupImportResult.Success)
+            val restored = alarmRepo.getAllAlarms().associateBy { it.label }
+            assertEquals(0, restored["Langsung Keras"]!!.fadeInDurationSeconds)
+            assertEquals(10, restored["Fade Cepat"]!!.fadeInDurationSeconds)
+
+            // 2. Backwards-compatibility: backup lama tanpa field fadeInDurationSeconds tetap diterima dengan default 30 detik
+            val legacyJson = """
+                {
+                  "schemaVersion": 1,
+                  "exportedAtEpochMs": 1700000000000,
+                  "appVersion": "1.0.0",
+                  "alarms": [
+                    {
+                      "hour": 5,
+                      "minute": 30,
+                      "label": "Backup Lama",
+                      "repeatDaysMask": 31,
+                      "isEnabled": true,
+                      "difficulty": "SEDANG",
+                      "questionCount": 3,
+                      "maxSnoozeCount": 1,
+                      "snoozeDurationMinutes": 5,
+                      "ringtoneUri": null,
+                      "vibrateEnabled": true,
+                      "volumeFloorPercent": 70
+                    }
+                  ]
+                }
+            """.trimIndent()
+            val legacyResult = manager.importFromJson(legacyJson)
+            assertTrue(legacyResult is BackupImportResult.Success)
+            val legacyAlarms = alarmRepo.getAllAlarms()
+            assertEquals(1, legacyAlarms.size)
+            assertEquals(30, legacyAlarms.first().fadeInDurationSeconds)
+
+            // 3. Durasi fade-in di luar rentang (misal 90 detik) ditolak secara atomik
+            val invalidJson = legacyJson.replace(
+                "\"volumeFloorPercent\": 70",
+                "\"volumeFloorPercent\": 70, \"fadeInDurationSeconds\": 90"
+            )
+            val invalidResult = manager.importFromJson(invalidJson)
+            assertTrue(invalidResult is BackupImportResult.Failure)
+            assertEquals(1, alarmRepo.getAllAlarms().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun audioFadeController_zeroDuration_returnsMaxGainImmediately() {
+        assertEquals(AudioFadeController.MAX_GAIN, AudioFadeController.computeGain(0L, 0L), 0.0001f)
     }
 }

@@ -399,13 +399,25 @@ class AlarmRingingService : Service() {
                 )
                 player.setDataSource(this, uri)
                 player.isLooping = true
-                player.setVolume(AudioFadeController.MIN_GAIN, AudioFadeController.MIN_GAIN)
+                val fadeDurationMs = alarm.fadeInDurationSeconds
+                    .coerceIn(0, Alarm.MAX_FADE_IN_SECONDS) * 1_000L
+                val initialGain = if (fadeDurationMs > 0L) {
+                    AudioFadeController.MIN_GAIN
+                } else {
+                    AudioFadeController.MAX_GAIN
+                }
+                player.setVolume(initialGain, initialGain)
                 player.prepare()
                 player.start()
                 mediaPlayer = player
 
-                audioFadeController.startFadeIn(serviceScope) { gain ->
-                    runCatching { mediaPlayer?.setVolume(gain, gain) }
+                if (fadeDurationMs > 0L) {
+                    audioFadeController.startFadeIn(
+                        scope = serviceScope,
+                        durationMs = fadeDurationMs
+                    ) { gain ->
+                        runCatching { mediaPlayer?.setVolume(gain, gain) }
+                    }
                 }
                 return
             } catch (_: Exception) {

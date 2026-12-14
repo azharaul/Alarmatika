@@ -64,18 +64,22 @@ class RoomMigrationV1ToV2AndHistoryTest {
             close()
         }
 
-        // 2. Jalankan migrasi eksplisit v1 -> v2 dan validasi skema Room v2
+        // 2. Jalankan migrasi eksplisit v1 -> v2 -> v3 dan validasi skema Room v3
         migrationTestHelper.runMigrationsAndValidate(
             dbName,
-            2,
+            3,
             true,
-            AlarmatikaMigrations.MIGRATION_1_2
+            AlarmatikaMigrations.MIGRATION_1_2,
+            AlarmatikaMigrations.MIGRATION_2_3
         ).close()
 
-        // 3. Buka melalui Room v2 dan pastikan 100% data lama tetap utuh + wake_up_history berfungsi
+        // 3. Buka melalui Room v3 dan pastikan 100% data lama tetap utuh + fade_in default 30 dtk + wake_up_history berfungsi
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.databaseBuilder(context, AlarmatikaDatabase::class.java, dbName)
-            .addMigrations(AlarmatikaMigrations.MIGRATION_1_2)
+            .addMigrations(
+                AlarmatikaMigrations.MIGRATION_1_2,
+                AlarmatikaMigrations.MIGRATION_2_3
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -84,6 +88,7 @@ class RoomMigrationV1ToV2AndHistoryTest {
             assertEquals("Bangun Pagi", migratedAlarm!!.label)
             assertEquals(5, migratedAlarm.hour)
             assertEquals(30, migratedAlarm.minute)
+            assertEquals(Alarm.DEFAULT_FADE_IN_SECONDS, migratedAlarm.fadeInDurationSeconds)
 
             val migratedSession = db.activeAlarmSessionDao().getByAlarmId(42L)
             assertNotNull("Data tabel active_alarm_sessions harus 100% utuh", migratedSession)
@@ -137,6 +142,53 @@ class RoomMigrationV1ToV2AndHistoryTest {
             assertEquals(1, records[1].wrongAttempts)
             assertEquals(1, records[1].snoozeCountUsed)
             assertEquals("05:30", records[1].scheduledTimeText)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun migrate2To3_preservesExistingAlarmsAndDefaultsFadeInTo30Seconds() = runTest {
+        val dbName = "alarmatika-migration-v2-v3-test.db"
+
+        migrationTestHelper.createDatabase(dbName, 2).apply {
+            execSQL(
+                """
+                INSERT INTO alarms (
+                    id, hour, minute, label, repeat_days_mask, is_enabled, difficulty,
+                    question_count, max_snooze_count, snooze_duration_minutes, ringtone_uri,
+                    vibrate_enabled, volume_floor_percent, created_at_epoch_ms, updated_at_epoch_ms
+                ) VALUES (
+                    77, 4, 45, 'Subuh', 127, 1, 'SULIT',
+                    4, 1, 5, NULL,
+                    1, 100, 1700000000000, 1700000000000
+                )
+                """.trimIndent()
+            )
+            close()
+        }
+
+        migrationTestHelper.runMigrationsAndValidate(
+            dbName,
+            3,
+            true,
+            AlarmatikaMigrations.MIGRATION_2_3
+        ).close()
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.databaseBuilder(context, AlarmatikaDatabase::class.java, dbName)
+            .addMigrations(
+                AlarmatikaMigrations.MIGRATION_1_2,
+                AlarmatikaMigrations.MIGRATION_2_3
+            )
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val migrated = db.alarmDao().getById(77L)
+            assertNotNull("Alarm v2 harus tetap utuh setelah migrasi ke v3", migrated)
+            assertEquals("Subuh", migrated!!.label)
+            assertEquals(100, migrated.volumeFloorPercent)
+            assertEquals(30, migrated.fadeInDurationSeconds)
         } finally {
             db.close()
         }

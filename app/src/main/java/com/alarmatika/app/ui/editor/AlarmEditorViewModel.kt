@@ -33,11 +33,15 @@ data class AlarmEditorUiState(
     val ringtoneUri: String? = null,
     val vibrateEnabled: Boolean = true,
     val volumeFloorPercent: Int = Alarm.DEFAULT_VOLUME_FLOOR_PERCENT,
+    val fadeInDurationSeconds: Int = Alarm.DEFAULT_FADE_IN_SECONDS,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val countdownPreview: String = "",
     val isLoaded: Boolean = false,
     val isSaved: Boolean = false
-)
+) {
+    val isFadeInEnabled: Boolean
+        get() = fadeInDurationSeconds > 0
+}
 
 @HiltViewModel
 class AlarmEditorViewModel @Inject constructor(
@@ -53,12 +57,17 @@ class AlarmEditorViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(defaultNewState())
     val uiState: StateFlow<AlarmEditorUiState> = _uiState.asStateFlow()
     private var isMutating: Boolean = false
+    private var lastNonZeroFadeInSeconds: Int = Alarm.DEFAULT_FADE_IN_SECONDS
 
     init {
         if (editingAlarmId > 0L) {
             viewModelScope.launch {
                 val existing = alarmRepository.getById(editingAlarmId)
                 if (existing != null) {
+                    if (existing.fadeInDurationSeconds > 0) {
+                        lastNonZeroFadeInSeconds = existing.fadeInDurationSeconds
+                            .coerceIn(1, Alarm.MAX_FADE_IN_SECONDS)
+                    }
                     _uiState.value = AlarmEditorUiState(
                         alarmId = existing.id,
                         isEditMode = true,
@@ -73,6 +82,7 @@ class AlarmEditorViewModel @Inject constructor(
                         ringtoneUri = existing.ringtoneUri,
                         vibrateEnabled = existing.vibrateEnabled,
                         volumeFloorPercent = existing.volumeFloorPercent,
+                        fadeInDurationSeconds = existing.fadeInDurationSeconds,
                         createdAtEpochMs = existing.createdAtEpochMs,
                         countdownPreview = computeCountdown(
                             existing.hour,
@@ -173,6 +183,32 @@ class AlarmEditorViewModel @Inject constructor(
         }
     }
 
+    fun updateFadeInEnabled(enabled: Boolean) {
+        _uiState.update { state ->
+            if (enabled) {
+                val restored = if (state.fadeInDurationSeconds > 0) {
+                    state.fadeInDurationSeconds
+                } else {
+                    lastNonZeroFadeInSeconds.coerceIn(1, Alarm.MAX_FADE_IN_SECONDS)
+                }
+                state.copy(fadeInDurationSeconds = restored)
+            } else {
+                if (state.fadeInDurationSeconds > 0) {
+                    lastNonZeroFadeInSeconds = state.fadeInDurationSeconds
+                }
+                state.copy(fadeInDurationSeconds = 0)
+            }
+        }
+    }
+
+    fun updateFadeInDuration(seconds: Int) {
+        val clamped = seconds.coerceIn(0, Alarm.MAX_FADE_IN_SECONDS)
+        if (clamped > 0) {
+            lastNonZeroFadeInSeconds = clamped
+        }
+        _uiState.update { it.copy(fadeInDurationSeconds = clamped) }
+    }
+
     fun saveAlarm(onSaved: () -> Unit = {}) {
         if (isMutating) return
         isMutating = true
@@ -194,6 +230,7 @@ class AlarmEditorViewModel @Inject constructor(
                     ringtoneUri = state.ringtoneUri,
                     vibrateEnabled = state.vibrateEnabled,
                     volumeFloorPercent = state.volumeFloorPercent,
+                    fadeInDurationSeconds = state.fadeInDurationSeconds,
                     createdAtEpochMs = if (state.isEditMode) state.createdAtEpochMs else now,
                     updatedAtEpochMs = now
                 )

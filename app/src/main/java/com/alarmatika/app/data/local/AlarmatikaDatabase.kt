@@ -15,7 +15,7 @@ import com.alarmatika.app.data.local.entity.WakeUpHistoryEntity
         ActiveAlarmSessionEntity::class,
         WakeUpHistoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AlarmatikaDatabase : RoomDatabase() {

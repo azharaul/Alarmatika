@@ -35,6 +35,8 @@ data class AlarmEntity(
     val vibrateEnabled: Boolean = true,
     @ColumnInfo(name = "volume_floor_percent")
     val volumeFloorPercent: Int = Alarm.DEFAULT_VOLUME_FLOOR_PERCENT,
+    @ColumnInfo(name = "fade_in_duration_seconds", defaultValue = "30")
+    val fadeInDurationSeconds: Int = Alarm.DEFAULT_FADE_IN_SECONDS,
     @ColumnInfo(name = "created_at_epoch_ms")
     val createdAtEpochMs: Long,
     @ColumnInfo(name = "updated_at_epoch_ms")
@@ -55,6 +57,7 @@ fun AlarmEntity.toDomain(): Alarm = Alarm(
     ringtoneUri = ringtoneUri,
     vibrateEnabled = vibrateEnabled,
     volumeFloorPercent = volumeFloorPercent,
+    fadeInDurationSeconds = fadeInDurationSeconds,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs
 )
@@ -73,6 +76,7 @@ fun Alarm.toEntity(): AlarmEntity = AlarmEntity(
     ringtoneUri = ringtoneUri,
     vibrateEnabled = vibrateEnabled,
     volumeFloorPercent = volumeFloorPercent,
+    fadeInDurationSeconds = fadeInDurationSeconds,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs
 )

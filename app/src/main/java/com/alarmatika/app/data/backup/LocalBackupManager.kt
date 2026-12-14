@@ -171,6 +171,9 @@ class LocalBackupManager @Inject constructor(
         if (item.volumeFloorPercent !in Alarm.MIN_VOLUME_FLOOR_PERCENT..100) {
             return Result.failure(IllegalArgumentException("Entri #$pos memiliki volume floor di luar rentang 30 sampai 100 (${item.volumeFloorPercent})."))
         }
+        if (item.fadeInDurationSeconds !in 0..Alarm.MAX_FADE_IN_SECONDS) {
+            return Result.failure(IllegalArgumentException("Entri #$pos memiliki durasi fade-in tidak valid (${item.fadeInDurationSeconds} detik)."))
+        }
 
         val sanitizedUri = item.ringtoneUri?.takeIf { it.isNotBlank() }
         return Result.success(
@@ -187,7 +190,8 @@ class LocalBackupManager @Inject constructor(
                 snoozeDurationMinutes = item.snoozeDurationMinutes,
                 ringtoneUri = sanitizedUri,
                 vibrateEnabled = item.vibrateEnabled,
-                volumeFloorPercent = item.volumeFloorPercent
+                volumeFloorPercent = item.volumeFloorPercent,
+                fadeInDurationSeconds = item.fadeInDurationSeconds
             )
         )
     }
@@ -218,7 +222,8 @@ class LocalBackupManager @Inject constructor(
         snoozeDurationMinutes = snoozeDurationMinutes,
         ringtoneUri = ringtoneUri,
         vibrateEnabled = vibrateEnabled,
-        volumeFloorPercent = volumeFloorPercent
+        volumeFloorPercent = volumeFloorPercent,
+        fadeInDurationSeconds = fadeInDurationSeconds
     )
 
     companion object {

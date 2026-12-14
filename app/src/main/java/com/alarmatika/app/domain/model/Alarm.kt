@@ -15,6 +15,8 @@ data class Alarm(
     val ringtoneUri: String? = null,
     val vibrateEnabled: Boolean = true,
     val volumeFloorPercent: Int = DEFAULT_VOLUME_FLOOR_PERCENT,
+    /** Durasi fade-in dalam detik (0 = Mati / langsung volume penuh; 1..60 = naik bertahap). */
+    val fadeInDurationSeconds: Int = DEFAULT_FADE_IN_SECONDS,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
     val updatedAtEpochMs: Long = createdAtEpochMs
 ) {
@@ -34,10 +36,16 @@ data class Alarm(
         require(volumeFloorPercent in MIN_VOLUME_FLOOR_PERCENT..100) {
             "volumeFloorPercent harus di rentang $MIN_VOLUME_FLOOR_PERCENT..100, ditemukan: $volumeFloorPercent"
         }
+        require(fadeInDurationSeconds in 0..MAX_FADE_IN_SECONDS) {
+            "fadeInDurationSeconds harus di rentang 0..$MAX_FADE_IN_SECONDS, ditemukan: $fadeInDurationSeconds"
+        }
     }
 
     val isRepeating: Boolean
         get() = repeatDaysMask != 0
+
+    val isFadeInEnabled: Boolean
+        get() = fadeInDurationSeconds > 0
 
     companion object {
         const val MIN_QUESTION_COUNT = 1
@@ -48,6 +56,8 @@ data class Alarm(
         const val DEFAULT_SNOOZE_DURATION_MINUTES = 5
         const val MIN_VOLUME_FLOOR_PERCENT = 30
         const val DEFAULT_VOLUME_FLOOR_PERCENT = 60
+        const val DEFAULT_FADE_IN_SECONDS = 30
+        const val MAX_FADE_IN_SECONDS = 60
         const val ALL_DAYS_MASK = 0b1111111
     }
 }

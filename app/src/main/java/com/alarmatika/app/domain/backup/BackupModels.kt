@@ -1,5 +1,6 @@
 package com.alarmatika.app.domain.backup
 
+import com.alarmatika.app.domain.model.Alarm
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -27,7 +28,8 @@ data class AlarmBackupItem(
     val snoozeDurationMinutes: Int,
     val ringtoneUri: String? = null,
     val vibrateEnabled: Boolean = true,
-    val volumeFloorPercent: Int
+    val volumeFloorPercent: Int,
+    val fadeInDurationSeconds: Int = Alarm.DEFAULT_FADE_IN_SECONDS
 )
 
 sealed interface BackupImportResult {

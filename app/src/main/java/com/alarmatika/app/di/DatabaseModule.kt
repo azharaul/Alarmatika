@@ -27,7 +27,10 @@ object DatabaseModule {
         AlarmatikaDatabase::class.java,
         AlarmatikaDatabase.DATABASE_NAME
     )
-        .addMigrations(AlarmatikaMigrations.MIGRATION_1_2)
+        .addMigrations(
+            AlarmatikaMigrations.MIGRATION_1_2,
+            AlarmatikaMigrations.MIGRATION_2_3
+        )
         .build()
 
     @Provides
